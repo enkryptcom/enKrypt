@@ -884,7 +884,10 @@ const sendAction = async () => {
       height: 600,
       width: 460,
     });
-    window.close();
+    //TEMP CHANGE - TAB Test
+    // The wallet runs in a tab now, so it stays open behind the verify window
+    // (closing it was only needed to dismiss the old toolbar popup).
+    //    window.close();
   } else {
     router.push(routedRoute);
   }

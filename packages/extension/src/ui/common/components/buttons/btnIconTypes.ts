@@ -1,4 +1,4 @@
-import type { IconSize } from '@common/components/icon/icons'
+import type { IconSize } from '@common/components/icon/icons';
 
 /**
  * Button Icon design-library geometry + styles (Figma: MEW Web App — Design
@@ -13,11 +13,11 @@ import type { IconSize } from '@common/components/icon/icons'
  */
 export const BTN_ICON_SIZE = {
   s: { box: 'size-6', icon: 'xxs' },
-  m: { box: 'size-10', icon: 'm' },
-  l: { box: 'size-12', icon: 'l' },
-} as const satisfies Record<string, { box: string; icon: IconSize }>
+  m: { box: 'size-8', icon: 'm' },
+  l: { box: 'size-10', icon: 'l' },
+} as const satisfies Record<string, { box: string; icon: IconSize }>;
 
-export type BtnIconSize = keyof typeof BTN_ICON_SIZE
+export type BtnIconSize = keyof typeof BTN_ICON_SIZE;
 
 /**
  * One static class string per Figma Style, so the Tailwind scan sees every
@@ -36,6 +36,6 @@ export const BTN_ICON_VARIANT_CLASS = {
     'bg-background-default not-disabled:hover:bg-background-default-hover not-disabled:active:bg-background-default-pressed disabled:bg-background-disabled focus-visible:bg-background-disabled',
   'filled-contrast':
     'bg-background-contrast-default text-icon-inverted not-disabled:hover:bg-background-contrast-hover not-disabled:active:bg-background-contrast-pressed disabled:bg-background-contrast-disabled focus-visible:bg-background-contrast-hover',
-} as const
+} as const;
 
-export type BtnIconVariant = keyof typeof BTN_ICON_VARIANT_CLASS
+export type BtnIconVariant = keyof typeof BTN_ICON_VARIANT_CLASS;

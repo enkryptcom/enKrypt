@@ -1,5 +1,9 @@
 <template>
-  <div>
+  <!-- Opened in a full tab (see libs/utils/open-action), so the popup-sized
+       frame is centered on the page like the onboarding card. -->
+  <div
+    class="flex min-h-screen w-full items-center justify-center bg-background-default p-5"
+  >
     <div
       :class="['app', 'restricted-container', 'expanded']"
       v-if="isAddressRestricted.isRestricted || geoRestricted"
@@ -531,7 +535,7 @@ const lockAction = async () => {
 body {
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
   font-family: 'Roboto', sans-serif;
 }
 
@@ -547,6 +551,8 @@ body {
   height: 600px;
   overflow: hidden;
   position: relative;
+  border-radius: 24px;
+  background: var(--background-alternative);
   -webkit-transition:
     width 0.3s ease-in,
     height 0.3s ease-in;

@@ -25,7 +25,7 @@
             hasDefaultHeader ? undefined : ariaLabel || title || undefined
           "
           tabindex="-1"
-          class="bg-background-alternative relative flex max-h-full flex-col overflow-hidden rounded-24 text-text-default outline-none min-w-[380px]"
+          class="bg-background-alternative relative flex max-h-full flex-col overflow-hidden rounded-24 text-text-default outline-none min-w-[300px] max-w-[360px]"
           @keydown.esc="onEsc"
           @keydown.tab="onTab"
         >
@@ -63,7 +63,7 @@
             </slot>
           </header>
 
-          <div ref="body" class="min-h-0 flex-1 overflow-y-auto px-4">
+          <div ref="body" class="min-h-0 flex-1 overflow-y-auto px-2">
             <slot />
           </div>
 

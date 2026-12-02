@@ -330,9 +330,9 @@ export type IconSize = keyof typeof ICON_SIZES;
 export const ICON_SIZE_CLASS: Record<IconSize, string> = {
   xxs: 'size-4',
   xs: 'size-[18px]',
-  s: 'size-5',
-  m: 'size-6',
-  l: 'size-8',
+  s: 'size-4',
+  m: 'size-5',
+  l: 'size-6',
   xl: 'size-10',
   xxl: 'size-14',
 };
