@@ -110,7 +110,7 @@ defineExpose({ focusSearch, focusRow });
   <div
     v-bind="$attrs"
     data-testid="menu-list"
-    class="flex flex-col rounded-16 bg-background-alternative p-1 shadow-button"
+    class="flex flex-col overflow-hidden rounded-3xl border border-border-default bg-background-alternative p-1 shadow-xl"
   >
     <div
       v-if="searchable"
