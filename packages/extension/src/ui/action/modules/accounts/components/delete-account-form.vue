@@ -1,94 +1,96 @@
 <template>
-  <app-dialog v-model="model" width="344px" is-centered>
-    <div class="delete-account-form">
-      <h3>Delete account?</h3>
+  <!-- A view inside ModalAccounts: the modal owns the title and back button;
+       the form owns its Cancel / submit buttons. -->
+  <div class="flex flex-col items-center gap-3 px-2 pb-2 text-center sm:px-4">
+    <p class="text-text-sm text-text-subtle">You can add it again anytime.</p>
 
-      <p>You can add it anytime</p>
-
-      <div class="delete-account-form__buttons">
-        <div class="delete-account-form__buttons-cancel">
-          <base-button
-            title="Cancel"
-            :click="closeWindow"
-            :no-background="true"
-          />
-        </div>
-        <div class="delete-account-form__buttons-send">
-          <base-button
-            title="Confirm"
-            :click="deleteAccount"
-            :disabled="false"
-            :red="true"
-          />
-        </div>
-      </div>
+    <!-- Read-only summary of the account being deleted: grey `alternative`
+         surface so it reads as a card on the white modal. -->
+    <AppCell
+      :interactive="false"
+      surface="alternative"
+      inset
+      class="text-left"
+      :title="account.name"
+      :description="$filters.replaceWithEllipsis(displayAddress, 6, 4)"
+    >
+      <template #avatar="{ size }">
+        <AppAvatar
+          type="account"
+          :size="size"
+          :address="account.address"
+          :url="network.identicon(displayAddress)"
+        />
+      </template>
+    </AppCell>
+    <div class="mt-3 flex flex-col w-full gap-2">
+      <AppBtn
+        type="primary"
+        surface="alternative"
+        tone="danger"
+        class="w-full"
+        :disabled="!canSubmit"
+        :is-loading="isProcessing"
+        @click="submit"
+      >
+        Confirm
+      </AppBtn>
+      <AppBtn
+        type="secondary"
+        surface="alternative"
+        class="w-full"
+        @click="emit('cancel')"
+      >
+        Cancel
+      </AppBtn>
     </div>
-  </app-dialog>
+  </div>
 </template>
 
 <script setup lang="ts">
-import AppDialog from '@action/components/app-dialog/index.vue';
+import AppBtn from '@common/components/buttons/AppBtn.vue';
+import { computed, PropType, ref } from 'vue';
+import AppAvatar from '@common/components/avatar/AppAvatar.vue';
+import AppCell from '@common/components/cell/AppCell.vue';
 import KeyRingBase from '@/libs/keyring/keyring';
-import BaseButton from '@action/components/base-button/index.vue';
+import { NodeType } from '@/types/provider';
 import { EnkryptAccount } from '@enkryptcom/types';
-import { PropType } from 'vue';
 
-const model = defineModel<boolean>();
-const closeWindow = () => {
-  model.value = false;
-};
 const emit = defineEmits<{
   (e: 'update:init'): void;
+  /** The account was deleted; the modal goes back to the list. */
+  (e: 'done'): void;
+  /** Back to the list without changes. */
+  (e: 'cancel'): void;
 }>();
-
 const props = defineProps({
+  network: {
+    type: Object as PropType<NodeType>,
+    default: () => ({}),
+  },
   account: {
     type: Object as PropType<EnkryptAccount>,
     default: () => ({}),
   },
 });
-const deleteAccount = () => {
-  const keyring = new KeyRingBase();
-  keyring.deleteAccount(props.account.address).then(() => {
-    closeWindow();
+
+/** The address in the network's own format (e.g. SS58 for Polkadot). */
+const displayAddress = computed(() =>
+  props.network.displayAddress(props.account.address),
+);
+
+const isProcessing = ref(false);
+const canSubmit = computed(() => !isProcessing.value);
+
+const submit = async () => {
+  if (!canSubmit.value) return;
+  isProcessing.value = true;
+  try {
+    await new KeyRingBase().deleteAccount(props.account.address);
     emit('update:init');
-  });
+    emit('done');
+  } finally {
+    isProcessing.value = false;
+  }
 };
 </script>
-
-<style lang="less" scoped>
-@import '@action/styles/theme.less';
-.delete-account-form {
-  padding: 16px;
-
-  h3 {
-    font-style: normal;
-    font-weight: 700;
-    font-size: 24px;
-    line-height: 32px;
-    color: @primaryLabel;
-    margin: 0 0 12px 0;
-  }
-  p {
-    font-style: normal;
-    font-weight: 400;
-    font-size: 16px;
-    line-height: 24px;
-    color: @secondaryLabel;
-    margin: 0 0 12px 0;
-  }
-  &__buttons {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-direction: row;
-    width: 100%;
-    &-cancel {
-      width: 132px;
-    }
-    &-send {
-      width: 172px;
-    }
-  }
-}
-</style>

@@ -13,7 +13,6 @@
     :disabled="disabled || isLoading"
     :aria-busy="isLoading"
     @click.stop="onClick"
-    v-ripple
     :aria-disabled="disabled"
   >
     <div

@@ -1,6 +1,41 @@
 <template>
-  <AppModal v-model="isOpen" title="Accounts" class="w-full h-full">
-    <div class="flex flex-col gap-2">
+  <!-- One modal for the whole accounts flow: the list is the default view;
+       add / rename / delete swap in with a back button. -->
+  <AppModal
+    v-model="isOpen"
+    :title="title"
+    :show-back-button="view !== 'list'"
+    class="w-full h-full"
+    @back="showList"
+    @closed="showList"
+  >
+    <add-account-form
+      v-if="view === 'add'"
+      v-bind="$attrs"
+      :network="network"
+      @done="showList"
+      @cancel="showList"
+    />
+
+    <rename-account-form
+      v-else-if="view === 'rename' && selectedAccount"
+      v-bind="$attrs"
+      :account="selectedAccount"
+      :network="network"
+      @done="showList"
+      @cancel="showList"
+    />
+
+    <delete-account-form
+      v-else-if="view === 'delete' && selectedAccount"
+      v-bind="$attrs"
+      :account="selectedAccount"
+      :network="network"
+      @done="showList"
+      @cancel="showList"
+    />
+
+    <div v-else class="flex flex-col gap-2">
       <AppSearchbar
         v-model="searchInput"
         variant="default"
@@ -22,8 +57,8 @@
           :identicon-element="network.identicon"
           :show-edit="true"
           :deletable="account.walletType !== WalletType.mnemonic"
-          @action:rename="renameAccount(index)"
-          @action:delete="deleteAccount(index)"
+          @action:rename="openView('rename', account)"
+          @action:delete="openView('delete', account)"
         />
 
         <p
@@ -51,12 +86,12 @@
       </div>
     </div>
 
-    <template #footer>
+    <template v-if="view === 'list'" #footer>
       <div class="flex flex-col">
         <button
           type="button"
           :class="ACTION_BUTTON_CLASS"
-          @click="addAccountAction()"
+          @click="openView('add')"
         >
           <add-account />
           Add account
@@ -93,23 +128,6 @@
     </template>
   </AppModal>
 
-  <add-account-form v-model="isAddAccount" v-bind="$attrs" :network="network" />
-
-  <rename-account-form
-    v-if="isRenameAccount"
-    v-model="isRenameAccount"
-    v-bind="$attrs"
-    :account="accountToRename"
-    :network="network"
-  />
-
-  <delete-account-form
-    v-if="isDeleteAccount"
-    v-model="isDeleteAccount"
-    v-bind="$attrs"
-    :account="accountToDelete"
-  />
-
   <import-account
     v-bind="$attrs"
     v-model="isImportAccount"
@@ -144,9 +162,6 @@ const ACTION_BUTTON_CLASS =
 const emit = defineEmits<{
   (e: 'addressChanged', account: EnkryptAccount): void;
 }>();
-const isAddAccount = ref(false);
-const isRenameAccount = ref(false);
-const isDeleteAccount = ref(false);
 const isImportAccount = ref(false);
 const hwWallet = new HWwallets();
 const props = defineProps({
@@ -164,8 +179,39 @@ const props = defineProps({
     default: () => ({}),
   },
 });
-const accountToRename = ref<EnkryptAccount>();
-const accountToDelete = ref<EnkryptAccount>();
+/*
+  ========================
+    Views
+  ========================
+*/
+type View = 'list' | 'add' | 'rename' | 'delete';
+
+const view = ref<View>('list');
+/** The account being renamed / deleted. */
+const selectedAccount = ref<EnkryptAccount>();
+
+const openView = (next: Exclude<View, 'list'>, account?: EnkryptAccount) => {
+  selectedAccount.value = account;
+  view.value = next;
+};
+
+const showList = () => {
+  view.value = 'list';
+  selectedAccount.value = undefined;
+};
+
+const title = computed(() => {
+  switch (view.value) {
+    case 'add':
+      return `Add ${props.network.name_long} account`;
+    case 'rename':
+      return 'Rename account';
+    case 'delete':
+      return 'Delete account?';
+    default:
+      return 'Accounts';
+  }
+});
 
 // The header owns the open state (`showAccounts` + `toggle`); bridge it to
 // AppModal's v-model so Esc, backdrop and the close button all go through it.
@@ -184,30 +230,6 @@ const selectAccount = (address: string) => {
   }
   setTimeout(() => {
     props.toggle();
-  }, 100);
-};
-const addAccountAction = () => {
-  props.toggle();
-
-  setTimeout(() => {
-    isAddAccount.value = true;
-  }, 100);
-};
-
-const renameAccount = (accountIdx: number) => {
-  accountToRename.value = props.accountInfo.activeAccounts[accountIdx];
-  props.toggle();
-  setTimeout(() => {
-    isRenameAccount.value = true;
-  }, 100);
-};
-
-const deleteAccount = (accountIdx: number) => {
-  accountToDelete.value = props.accountInfo.activeAccounts[accountIdx];
-  props.toggle();
-
-  setTimeout(() => {
-    isDeleteAccount.value = true;
   }, 100);
 };
 const importAction = () => {

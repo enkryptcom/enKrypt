@@ -1,221 +1,187 @@
 <template>
-  <app-dialog
-    v-model="model"
-    width="344px"
-    is-centered
-    @close:dialog="closeWindow"
-  >
-    <div class="add-account-form">
-      <h3>Add new {{ network.name_long }} account</h3>
-
-      <div class="add-account-form__input" :class="{ focus: isFocus }">
-        <img
-          v-if="newAccount?.address"
-          :src="network.identicon(network.displayAddress(newAccount.address))"
+  <!-- A view inside ModalAccounts: the modal owns the title and back button;
+       the form owns its Cancel / submit buttons. -->
+  <div ref="root" class="flex flex-col gap-3 px-2 pb-2 sm:px-4">
+    <p class="text-text-sm text-text-subtle">
+      Name your account something that makes sense to you! Main account, dapp
+      account, yolo account, etc.
+    </p>
+    <!-- Preview of the account about to be added: the next address derived
+         from the recovery phrase, its identicon, and the name as it's typed.
+         Skeleton until the background returns the address. -->
+    <AppCell
+      :interactive="false"
+      :loading="!displayAddress && !previewError"
+      surface="alternative"
+      inset
+      :title="accountName.trim() || 'New account'"
+      :description="
+        displayAddress
+          ? $filters.replaceWithEllipsis(displayAddress, 6, 4)
+          : previewError
+      "
+    >
+      <template #avatar="{ size }">
+        <AppAvatar
+          type="account"
+          :size="size"
+          :address="newAccount?.address"
+          :url="displayAddress ? network.identicon(displayAddress) : undefined"
         />
-        <input
-          ref="addAccountInput"
-          v-model="accountName"
-          type="text"
-          placeholder="Account name"
-          autocomplete="off"
-          autofocus
-          @focus="changeFocus"
-          @blur="changeFocus"
-        />
-      </div>
+      </template>
+    </AppCell>
 
-      <p>
-        Name your account something that makes sense to you! Main account, dapp
-        account, yolo account, etc.
-      </p>
+    <AppInput
+      v-model="accountName"
+      label="Account name"
+      surface="alternative"
+      :error-message="submitError || undefined"
+      :submit-disabled="!canSubmit"
+      @enter="submit"
+    />
 
-      <div class="add-account-form__buttons">
-        <div class="add-account-form__buttons-cancel">
-          <base-button
-            title="Cancel"
-            :click="closeWindow"
-            :no-background="true"
-          />
-        </div>
-        <div class="add-account-form__buttons-send">
-          <base-button
-            title="Add account"
-            :click="addAccount"
-            :disabled="isDisabled"
-          />
-        </div>
-      </div>
+    <div class="mt-3 flex flex-col w-full gap-2">
+      <AppBtn
+        type="primary"
+        surface="alternative"
+        class="w-full"
+        :disabled="!canSubmit"
+        :is-loading="isProcessing"
+        @click="submit"
+      >
+        Add account
+      </AppBtn>
+      <AppBtn
+        type="secondary"
+        surface="alternative"
+        class="w-full"
+        @click="emit('cancel')"
+      >
+        Cancel
+      </AppBtn>
     </div>
-  </app-dialog>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { PropType, ref, watch } from 'vue';
-import BaseButton from '@action/components/base-button/index.vue';
+import AppBtn from '@common/components/buttons/AppBtn.vue';
+import { computed, onMounted, PropType, ref, watch } from 'vue';
+import AppAvatar from '@common/components/avatar/AppAvatar.vue';
+import AppCell from '@common/components/cell/AppCell.vue';
+import AppInput from '@common/components/input/AppInput.vue';
 import { NodeType } from '@/types/provider';
 import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
 import { InternalMethods } from '@/types/messenger';
 import { EnkryptAccount, KeyRecordAdd, WalletType } from '@enkryptcom/types';
 import Keyring from '@/libs/keyring/public-keyring';
 import BackupState from '@/libs/backup-state';
-import AppDialog from '@action/components/app-dialog/index.vue';
 
-const model = defineModel<boolean>();
-
-const isFocus = ref(false);
-const accountName = ref('');
-const newAccount = ref<EnkryptAccount | null>(null);
-const isDisabled = ref(true);
-const addAccountInput = ref(null);
-
-defineExpose({ addAccountInput });
 const emit = defineEmits<{
   (e: 'update:init'): void;
+  /** The account was added; the modal goes back to the list. */
+  (e: 'done'): void;
+  /** Back to the list without changes. */
+  (e: 'cancel'): void;
 }>();
-
-const closeWindow = () => {
-  model.value = false;
-};
 const props = defineProps({
   network: {
     type: Object as PropType<NodeType>,
     default: () => ({}),
   },
 });
-const kr = new Keyring();
-const setNewAccountInfo = async () => {
-  const keyReq: KeyRecordAdd = {
-    name: '',
-    basePath: props.network.basePath,
-    signerType: props.network.signer[0],
-    walletType: WalletType.mnemonic,
-  };
-  await sendToBackgroundFromAction({
-    message: JSON.stringify({
-      method: InternalMethods.getNewAccount,
-      params: [keyReq],
-    }),
-  }).then(res => {
-    if (res.result) {
-      newAccount.value = JSON.parse(res.result) as EnkryptAccount;
-    }
-  });
-};
 
-watch(
-  () => model.value,
-  async () => {
-    if (model.value) {
-      accountName.value = '';
-      setNewAccountInfo();
-      if (addAccountInput.value) {
-        (addAccountInput.value as HTMLInputElement).focus();
-      }
-    }
-  },
+const root = ref<HTMLElement | null>(null);
+const accountName = ref('');
+const newAccount = ref<EnkryptAccount | null>(null);
+const isNameValid = ref(false);
+const isProcessing = ref(false);
+/** Shown in the preview card when the next address can't be derived. */
+const previewError = ref('');
+/** Shown under the name field when saving the account fails. */
+const submitError = ref('');
+const canSubmit = computed(
+  () => isNameValid.value && !isProcessing.value && !!newAccount.value,
 );
 
-watch(accountName, async () => {
-  isDisabled.value = false;
-  if (accountName.value.length < 3) return (isDisabled.value = true);
-  const allNames = await kr.getAccounts().then(all => all.map(a => a.name));
-  if (allNames.includes(accountName.value.trim())) isDisabled.value = true;
+/** The new address in the network's own format (e.g. SS58 for Polkadot). */
+const displayAddress = computed(() =>
+  newAccount.value?.address
+    ? props.network.displayAddress(newAccount.value.address)
+    : '',
+);
+
+const kr = new Keyring();
+
+const keyRequest = (name: string): KeyRecordAdd => ({
+  name,
+  basePath: props.network.basePath,
+  signerType: props.network.signer[0],
+  walletType: WalletType.mnemonic,
 });
-const changeFocus = () => {
-  isFocus.value = !isFocus.value;
+
+// The background answers failures with `{ error: ProviderError }` (an object,
+// not a JSON string) rather than rejecting, so both paths are checked.
+const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : 'Something went wrong';
+
+// The next account derived from the recovery phrase, for the preview card.
+const setNewAccountInfo = async () => {
+  previewError.value = '';
+  try {
+    const res = await sendToBackgroundFromAction({
+      message: JSON.stringify({
+        method: InternalMethods.getNewAccount,
+        params: [keyRequest('')],
+      }),
+    });
+    if (res.error) throw new Error(res.error.message);
+    if (!res.result) throw new Error('No account returned');
+    newAccount.value = JSON.parse(res.result) as EnkryptAccount;
+  } catch (e) {
+    console.error('Failed to get the new account', e);
+    previewError.value = `Couldn't load the new address: ${errorText(e)}`;
+  }
 };
-const addAccount = async () => {
-  const keyReq: KeyRecordAdd = {
-    name: accountName.value.trim(),
-    basePath: props.network.basePath,
-    signerType: props.network.signer[0],
-    walletType: WalletType.mnemonic,
-  };
-  await sendToBackgroundFromAction({
-    message: JSON.stringify({
-      method: InternalMethods.saveNewAccount,
-      params: [keyReq],
-    }),
-  }).then(() => {
-    const backupState = new BackupState();
-    backupState.backup(false).catch(() => {
+
+watch(accountName, async name => {
+  isNameValid.value = false;
+  submitError.value = '';
+  if (name.trim().length < 3) return;
+  const allNames = await kr.getAccounts().then(all => all.map(a => a.name));
+  // Ignore a stale check if the name changed while it ran.
+  if (name !== accountName.value) return;
+  isNameValid.value = !allNames.includes(name.trim());
+});
+
+const submit = async () => {
+  if (!canSubmit.value) return;
+  isProcessing.value = true;
+  submitError.value = '';
+  try {
+    const res = await sendToBackgroundFromAction({
+      message: JSON.stringify({
+        method: InternalMethods.saveNewAccount,
+        params: [keyRequest(accountName.value.trim())],
+      }),
+    });
+    if (res.error) throw new Error(res.error.message);
+    new BackupState().backup(false).catch(() => {
       console.error('Failed to backup');
     });
     emit('update:init');
-    closeWindow();
-  });
+    emit('done');
+  } catch (e) {
+    // Stay on the form so the user can retry; nothing was added.
+    console.error('Failed to add the account', e);
+    submitError.value = `Couldn't add the account: ${errorText(e)}`;
+  } finally {
+    isProcessing.value = false;
+  }
 };
+
+onMounted(() => {
+  setNewAccountInfo();
+  // AppModal only autofocuses on open, not when the view switches.
+  root.value?.querySelector('input')?.focus();
+});
 </script>
-
-<style lang="less" scoped>
-@import '@action/styles/theme.less';
-.add-account-form {
-  padding: 16px;
-  height: auto;
-
-  h3 {
-    font-style: normal;
-    font-weight: 700;
-    font-size: 24px;
-    line-height: 32px;
-    color: @primaryLabel;
-    margin: 0 0 16px 0;
-    max-width: 280px;
-  }
-  p {
-    font-style: normal;
-    font-weight: 400;
-    font-size: 12px;
-    line-height: 16px;
-    letter-spacing: 0.5px;
-    color: @tertiaryLabel;
-    margin: 0 0 20px 0;
-  }
-  &__input {
-    width: 312px;
-    height: 56px;
-    border: 2px solid @gray02;
-    border-radius: 10px;
-    padding: 12px;
-    display: flex;
-    box-sizing: border-box;
-    justify-content: flex-start;
-    align-items: center;
-    flex-direction: row;
-    margin-bottom: 16px;
-    &.focus {
-      border: 2px solid @primary;
-    }
-    img {
-      width: 32px;
-      height: 32px;
-      margin-right: 12px;
-      border-radius: 50%;
-    }
-    input {
-      width: 100%;
-      font-style: normal;
-      font-weight: normal;
-      font-size: 16px;
-      line-height: 24px;
-      color: @primaryLabel;
-      border: 0 none;
-      outline: none;
-    }
-  }
-  &__buttons {
-    display: flex;
-    justify-content: justify-space-between;
-    align-items: center;
-    flex-direction: row;
-    width: 100%;
-    &-cancel {
-      width: 132px;
-    }
-    &-send {
-      width: 172px;
-    }
-  }
-}
-</style>
