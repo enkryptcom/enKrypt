@@ -540,11 +540,11 @@ body {
 }
 
 .collapsed {
-  width: 516px;
+  width: 360px;
 }
 
 .expanded {
-  width: 800px;
+  width: 360px;
 }
 
 .app {

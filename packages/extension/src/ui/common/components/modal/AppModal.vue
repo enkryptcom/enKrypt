@@ -35,7 +35,7 @@
             icon="chevron-left"
             variant="filled"
             label="Back"
-            class="absolute left-4 top-4 z-10 sm:left-6 sm:top-6"
+            class="absolute left-4 top-4 z-10"
             @click="emit('back')"
           />
           <AppBtnIcon
@@ -43,13 +43,13 @@
             icon="x-mark"
             variant="filled"
             label="Close"
-            class="absolute right-4 top-4 z-10 sm:right-6 sm:top-6"
+            class="absolute right-4 top-4 z-10"
             @click="close"
           />
 
           <header
             v-if="hasHeader"
-            class="flex min-h-20 shrink-0 items-center p-4 sm:p-6"
+            class="flex min-h-16 shrink-0 items-center"
             :class="{ 'justify-center': centeredHeader }"
           >
             <slot name="header">
@@ -63,11 +63,11 @@
             </slot>
           </header>
 
-          <div ref="body" class="min-h-0 flex-1 overflow-y-auto px-2">
+          <div ref="body" class="min-h-0 flex-1 overflow-y-auto px-4">
             <slot />
           </div>
 
-          <footer v-if="$slots.footer || buttons" class="shrink-0 p-4 sm:p-6">
+          <footer v-if="$slots.footer || buttons" class="shrink-0 py-4 px-4">
             <slot name="footer">
               <!-- 2–3 buttons share a row; a lone one fills the footer. -->
               <div class="flex gap-2">

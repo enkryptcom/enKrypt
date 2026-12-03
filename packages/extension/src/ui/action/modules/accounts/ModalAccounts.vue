@@ -43,7 +43,7 @@
         :debounce="300"
       />
 
-      <div class="overscroll-y-aut">
+      <div class="overscroll-y-auto">
         <accounts-list-item
           v-for="(account, index) in displayActive"
           :key="index"
