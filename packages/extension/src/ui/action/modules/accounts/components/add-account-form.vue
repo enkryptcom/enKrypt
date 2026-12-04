@@ -13,7 +13,7 @@
       :interactive="false"
       :loading="!displayAddress && !previewError"
       surface="alternative"
-      inset
+      inset="px-2"
       :title="accountName.trim() || 'New account'"
       :description="
         displayAddress

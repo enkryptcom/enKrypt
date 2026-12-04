@@ -37,7 +37,7 @@
         <template #item="{ element: network }">
           <AppCell
             size="small"
-            inset
+            inset="px-2"
             role="option"
             :class="{ 'is-draggable': canDrag(network) }"
             :aria-selected="network.name === activeNetwork.name"
@@ -67,21 +67,11 @@
             </template>
 
             <template #extra>
-              <AppBtnIcon
-                size="s"
-                :label="
-                  isPinned(network)
-                    ? `Unpin ${network.name_long}`
-                    : `Pin ${network.name_long}`
-                "
-                :aria-pressed="isPinned(network)"
-                :class="
-                  isPinned(network) ? 'text-icon-brand' : 'text-icon-subtle'
-                "
-                @click="togglePinned(network)"
-              >
-                <PinGlyph />
-              </AppBtnIcon>
+              <PinButton
+                :pinned="isPinned(network)"
+                :name="network.name_long"
+                @toggle="togglePinned(network)"
+              />
             </template>
           </AppCell>
         </template>
@@ -93,7 +83,7 @@
       >
         <template v-if="showPinHint">
           Press
-          <PinGlyph class="text-icon-brand" />
+          <img :src="pinIconUrl" alt="pin" class="size-4" />
           to add your favorite network here.
         </template>
         <template v-else>{{ emptyMessage }}</template>
@@ -106,9 +96,9 @@
 import { computed, onMounted, PropType, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import draggable from 'vuedraggable';
-import PinGlyph from '@action/components/PinGlyph.vue';
+import PinButton from '@action/components/PinButton.vue';
+import pinIconUrl from '@/assets/icons/pin-icon.svg';
 import AppAvatar from '@common/components/avatar/AppAvatar.vue';
-import AppBtnIcon from '@common/components/buttons/AppBtnIcon.vue';
 import AppCell from '@common/components/cell/AppCell.vue';
 import AppIcon from '@common/components/icon/AppIcon.vue';
 import AppSearchbar from '@common/components/input/AppSearchbar.vue';
@@ -121,6 +111,7 @@ import { useNetworksStore } from '@action/store/networks-store';
 import { newNetworks, newSwaps } from '@/providers/common/libs/new-features';
 import { trackNetwork } from '@/libs/metrics';
 import { NetworkChangeEvents, NetworkType } from '@/libs/metrics/types';
+import { ne } from 'switch-ts';
 
 type Network = BaseNetwork & { isCustomNetwork?: boolean };
 

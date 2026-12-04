@@ -10,19 +10,14 @@
     @keydown.esc.stop
   >
     <template #trigger="{ props }">
-      <AppBtnIcon
-        v-bind="props"
-        label="Account options"
-        size="s"
-        :variant="selected ? 'naked' : 'filled'"
-      >
+      <AppBtnIcon v-bind="props" label="Account options" size="s">
         <AppIcon name="ellipsis-vertical" size="m" />
       </AppBtnIcon>
     </template>
 
     <AppCell
       size="small"
-      inset
+      inset="px-2"
       role="menuitem"
       title="Rename"
       @click="emit('action:rename')"
@@ -34,7 +29,7 @@
     <AppCell
       v-if="deletable"
       size="small"
-      inset
+      inset="px-2"
       role="menuitem"
       @click="emit('action:delete')"
     >

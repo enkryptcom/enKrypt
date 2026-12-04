@@ -14,14 +14,14 @@ import type { MenuListRole } from './types';
  * it (a Dropdown) owns placement, open state and Escape, and the parent filters
  * its own rows from `v-model:search`.
  *
- * Rows are consumer `AppCell size="small" inset` in the default slot. In a
+ * Rows are consumer `AppCell size="small" inset="px-2"` in the default slot. In a
  * listbox pass `role="option"` and `:aria-selected`, in a menu
  * `role="menuitem"`; a Cell otherwise stays `role="button"`. Attrs land on the
  * panel, `listClass` on the scrolling rows region (its max height).
  *
  * @example
  * <AppMenuList v-model:search="query" aria-label="Networks">
- *   <AppCell v-for="n in shown" :key="n.id" size="small" inset role="option" :aria-selected="n.id === picked" :title="n.name" @click="pick(n)" />
+ *   <AppCell v-for="n in shown" :key="n.id" size="small" inset="px-2" role="option" :aria-selected="n.id === picked" :title="n.name" @click="pick(n)" />
  * </AppMenuList>
  */
 defineOptions({ inheritAttrs: false });

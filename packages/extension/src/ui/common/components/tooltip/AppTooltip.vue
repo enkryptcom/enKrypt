@@ -217,7 +217,7 @@ onBeforeUnmount(close);
     <slot>
       <span
         tabindex="0"
-        class="inline-flex rounded-full text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-brand"
+        class="inline-flex rounded-full text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-brand cursor-pointer"
         data-testid="tooltip-default-trigger"
       >
         <AppIcon name="information-circle" class="p-1 cursor-pointer" />

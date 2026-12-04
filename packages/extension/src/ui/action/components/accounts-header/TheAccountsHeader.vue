@@ -148,7 +148,7 @@
 
           <AppCell
             size="small"
-            inset
+            inset="px-2"
             role="menuitem"
             title="View on Blockchain Explorer"
             @click="openExplorer"
@@ -163,7 +163,7 @@
           </AppCell>
           <AppCell
             size="small"
-            inset
+            inset="px-2"
             role="menuitem"
             title="Lock Enkrypt"
             @click="emit('action:lock-enkrypt')"
@@ -175,7 +175,7 @@
           <AppCell
             v-if="updatesIsLoaded"
             size="small"
-            inset
+            inset="px-2"
             role="menuitem"
             title="Updates"
             :aria-label="showUpdatesBtn ? 'Updates, new release' : undefined"
@@ -196,7 +196,7 @@
           </AppCell>
           <AppCell
             size="small"
-            inset
+            inset="px-2"
             role="menuitem"
             title="Settings"
             @click="isSettingsOpen = true"
@@ -226,7 +226,7 @@
       @toggle:deposit="$emit('toggle:deposit')"
     />
 
-    <settings-dialog v-model="isSettingsOpen" />
+    <modal-settings v-model="isSettingsOpen" />
   </header>
 </template>
 
@@ -242,7 +242,7 @@ import AppTooltip from '@common/components/tooltip/AppTooltip.vue';
 import ModalAccounts from '@action/modules/accounts/ModalAccounts.vue';
 import DepositModal from '@action/components/DepositModal.vue';
 import Notification from '@action/components/notification/index.vue';
-import SettingsDialog from '@action/modules/settings/SettingsDialog.vue';
+import ModalSettings from '@action/modules/settings/ModalSettings.vue';
 import AppCell from '@common/components/cell/AppCell.vue';
 import AppDropdown from '@common/components/dropdown/AppDropdown.vue';
 import { useUpdatesStore } from '@action/store/updates-store';

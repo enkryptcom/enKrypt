@@ -28,7 +28,7 @@ import {
  * Owns open / close (outside click, Escape, focus leaving) and the focus
  * hand-off into and out of the AppMenuList that opens 4px under the trigger,
  * or above it when it doesn't fit below. It doesn't own a value: the rows are
- * consumer `AppCell size="small" inset` in the default slot (scope `close`),
+ * consumer `AppCell size="small" inset="px-2"` in the default slot (scope `close`),
  * and the consumer updates `title` and the `avatar` slot from its selection.
  * The `title` slot replaces the title text when it needs mixed styles (e.g. a
  * value plus a subtle detail).
@@ -45,13 +45,13 @@ import {
  *   <template #trigger="{ props }">
  *     <AppBtnIcon v-bind="props" icon="ellipsis-vertical" label="Account options" />
  *   </template>
- *   <AppCell size="small" inset role="menuitem" title="Rename" @click="rename" />
+ *   <AppCell size="small" inset="px-2" role="menuitem" title="Rename" @click="rename" />
  * </AppDropdown>
  *
  * @example
  * <AppDropdown v-model:search="query" :title="network.name" searchable>
  *   <template #avatar="{ size }"><AppAvatar :size="size" type="network" :chain="network.id" /></template>
- *   <AppCell v-for="n in shown" :key="n.id" size="small" inset role="option" :aria-selected="n.id === network.id" :title="n.name" @click="network = n" />
+ *   <AppCell v-for="n in shown" :key="n.id" size="small" inset="px-2" role="option" :aria-selected="n.id === network.id" :title="n.name" @click="network = n" />
  * </AppDropdown>
  */
 defineOptions({ inheritAttrs: false });

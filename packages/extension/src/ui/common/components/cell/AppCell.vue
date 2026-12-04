@@ -1,8 +1,8 @@
 <template>
   <div
     :class="[
-      'box-border flex w-full items-center gap-3 rounded-12 outline-none transition-colors',
-      inset ? 'px-2' : 'px-4',
+      'box-border flex w-full items-center gap-3 rounded-12 outline-none transition-colors [--btn-icon-hover:var(--background-default-hover)]',
+      inset,
       sizeSpec.cell,
       surfaceClass,
       // Figma Focus: 2px border/brand drawn inside, so the content doesn't move.
@@ -15,7 +15,7 @@
         ($slots.suffix
           ? '[&>:not([data-test=cell-suffix])]:opacity-30'
           : 'opacity-30'),
-      { '!bg-background-default': selected },
+      { '!bg-default-selected': selected },
     ]"
     :role="isInteractive ? 'button' : undefined"
     :tabindex="isInteractive ? 0 : undefined"
@@ -156,6 +156,7 @@ import {
   CELL_SIZE_SPEC,
   CELL_SURFACE_BG_CLASS,
   CELL_SURFACE_INTERACTIVE_CLASS,
+  type CellInset,
   type CellRightAccessory,
   type CellSize,
   type CellSurface,
@@ -230,12 +231,13 @@ const props = defineProps({
     default: false,
   },
   /**
-   * 12px side padding instead of 16, for rows inside a padded container
-   * (Figma MenuList and List rows), so content keeps the 16px edge alignment.
+   * Side padding. `px-4` (16px) is the default; `px-2` (8px) for rows inside
+   * a padded container (Figma MenuList and List rows), so content keeps the
+   * 16px edge alignment; `px-0` for rows that sit flush with their container.
    */
   inset: {
-    type: Boolean,
-    default: false,
+    type: String as PropType<CellInset>,
+    default: 'px-4',
   },
 });
 

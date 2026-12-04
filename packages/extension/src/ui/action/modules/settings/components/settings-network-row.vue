@@ -3,7 +3,7 @@
        the enable switch (test networks only). The row itself isn't clickable. -->
   <AppCell
     size="small"
-    inset
+    inset="px-0"
     :interactive="false"
     :title="network.name_long"
     :description="isCustom ? 'Custom network' : undefined"
@@ -20,19 +20,11 @@
     <template #extra>
       <div class="flex items-center gap-1">
         <AppTooltip :text="isPinned ? 'Unpin network' : 'Pin network'">
-          <AppBtnIcon
-            size="s"
-            :label="
-              isPinned
-                ? `Unpin ${network.name_long}`
-                : `Pin ${network.name_long}`
-            "
-            :aria-pressed="isPinned"
-            :class="isPinned ? 'text-icon-brand' : 'text-icon-subtle'"
-            @click="emit('update:pinned', !isPinned)"
-          >
-            <PinGlyph />
-          </AppBtnIcon>
+          <PinButton
+            :pinned="isPinned"
+            :name="network.name_long"
+            @toggle="emit('update:pinned', $event)"
+          />
         </AppTooltip>
 
         <AppTooltip v-if="isCustom" text="Delete custom network">
@@ -63,7 +55,7 @@ import AppBtnIcon from '@common/components/buttons/AppBtnIcon.vue';
 import AppToggle from '@common/components/buttons/AppToggle.vue';
 import AppCell from '@common/components/cell/AppCell.vue';
 import AppTooltip from '@common/components/tooltip/AppTooltip.vue';
-import PinGlyph from '@action/components/PinGlyph.vue';
+import PinButton from '@action/components/PinButton.vue';
 import { NodeType } from '@/types/provider';
 import { CustomEvmNetwork } from '@/providers/ethereum/types/custom-evm-network';
 

@@ -74,3 +74,7 @@ export const formatChange = (change: number): string => {
   // A '+' in front of a bound would read '+< 0.01%'.
   return trend === 'up' && !/^[<>]/.test(value) ? `+${value}` : value;
 };
+
+/** AppCell `inset`: side padding as a Tailwind class. */
+export const CELL_INSETS = ['px-0', 'px-2', 'px-4'] as const;
+export type CellInset = (typeof CELL_INSETS)[number];

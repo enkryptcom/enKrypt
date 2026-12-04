@@ -10,7 +10,7 @@
     <!-- Full available height whatever the screen, so nothing jumps; the
          active screen scrolls on its own. One screen at a time: out-in lets
          the old one slide away before the new one slides in. -->
-    <div class="h-full overflow-hidden">
+    <div class="h-full px-2 pb-6">
       <Transition
         mode="out-in"
         enter-active-class="transition duration-200 ease-out"
@@ -23,11 +23,7 @@
         "
       >
         <!-- Main screen -->
-        <div
-          v-if="view === 'main'"
-          key="main"
-          class="h-full overflow-y-auto px-2 pb-6"
-        >
+        <div v-if="view === 'main'" key="main">
           <settings-start
             @action:currency="open('currency')"
             @action:backups="open('backups')"
@@ -39,7 +35,7 @@
         </div>
 
         <!-- Sub screen -->
-        <div v-else :key="view" class="h-full overflow-y-auto px-2 pb-6">
+        <div v-else :key="view">
           <settings-currency v-if="view === 'currency'" @selected="goBack" />
           <settings-backups v-else-if="view === 'backups'" />
           <settings-recovery

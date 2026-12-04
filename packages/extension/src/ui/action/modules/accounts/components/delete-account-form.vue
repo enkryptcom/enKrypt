@@ -9,7 +9,7 @@
     <AppCell
       :interactive="false"
       surface="alternative"
-      inset
+      inset="px-2"
       class="text-left"
       :title="account.name"
       :description="$filters.replaceWithEllipsis(displayAddress, 6, 4)"

@@ -1,7 +1,7 @@
 <template>
   <AppCell
     size="medium"
-    inset
+    inset="px-2"
     class="group"
     :title="name"
     :description="$filters.replaceWithEllipsis(address, 6, 4)"
