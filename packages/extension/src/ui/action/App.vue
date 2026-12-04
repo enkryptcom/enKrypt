@@ -1,11 +1,9 @@
 <template>
-  <!-- Opened in a full tab (see libs/utils/open-action), so the popup-sized
-       frame is centered on the page like the onboarding card. -->
-  <div
-    class="flex min-h-screen w-full items-center justify-center bg-background-default"
-  >
+  <!-- Opened in the browser side panel, or a full tab where there's none
+       (see libs/utils/open-action). -->
+  <div class="flex h-screen w-full flex-col bg-background-alternative">
     <div
-      :class="['app', 'restricted-container', 'expanded']"
+      class="app restricted-container flex-1"
       v-if="isAddressRestricted.isRestricted || geoRestricted"
     >
       <restricted
@@ -15,21 +13,17 @@
         @restricted:switch-account="switchToUnrestrictedAddress"
       />
     </div>
-    <div :class="[{ locked: isLocked }, 'app']" v-else>
-      <div
-        v-if="isLoading"
-        :class="['app__loading', isExpanded ? 'expanded' : 'collapsed']"
-      >
+    <div
+      :class="[{ locked: isLocked }, 'app flex min-h-0 flex-1 flex-col']"
+      v-else
+    >
+      <div v-if="isLoading" class="app__loading flex-1">
         <swap-looking-animation />
       </div>
-      <div
-        v-show="!isLoading"
-        :class="[
-          isExpanded ? 'app__content-expand' : 'app__content-collapse',
-          'app__content',
-        ]"
-      >
-        <div class="bg-background-alternative p-2 max-w-[360px]">
+      <!-- Header + tabs stay on top; the view fills the rest and scrolls;
+           the action bar sits at the bottom. -->
+      <div v-show="!isLoading" class="relative flex min-h-0 flex-1 flex-col">
+        <div class="shrink-0 bg-background-alternative pt-2">
           <the-accounts-header
             v-show="showNetworkMenu"
             :account-info="accountHeaderData"
@@ -43,27 +37,35 @@
             @action:lock-enkrypt="lockAction"
             @show:updates-dialog="setShowUpdatesDialog(true)"
           />
+          <the-network-menu
+            v-show="showNetworkMenu"
+            :selected="route.params.id as string"
+            :network="currentNetwork"
+          />
         </div>
 
-        <router-view v-slot="{ Component }" name="view">
-          <transition :name="transitionName" mode="out-in">
-            <component
-              :is="Component"
-              :key="route.fullPath"
-              :network="currentNetwork"
-              :subnetwork="currentSubNetwork"
-              :account-info="accountHeaderData"
-              @update:init="init"
-              @toggle:deposit="toggleDepositWindow"
-              @open:buy-action="openBuyPage"
-            />
-          </transition>
-        </router-view>
+        <div class="min-h-0 flex-1 bg-background-default">
+          <router-view v-slot="{ Component }" name="view">
+            <transition :name="transitionName" mode="out-in">
+              <component
+                :is="Component"
+                :key="route.fullPath"
+                :network="currentNetwork"
+                :subnetwork="currentSubNetwork"
+                :account-info="accountHeaderData"
+                @update:init="init"
+                @toggle:deposit="toggleDepositWindow"
+                @open:buy-action="openBuyPage"
+              />
+            </transition>
+          </router-view>
+        </div>
 
-        <network-menu
-          v-show="showNetworkMenu"
-          :selected="route.params.id as string"
-          :network="currentNetwork"
+        <network-activity-action
+          v-if="showActions"
+          class="shrink-0"
+          @toggle:deposit="toggleDepositWindow"
+          @open:buy-action="openBuyPage"
         />
       </div>
 
@@ -109,8 +111,8 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Browser from 'webextension-polyfill';
 import TheAccountsHeader from './components/accounts-header/TheAccountsHeader.vue';
-import AppMenu from './components/app-menu/index.vue';
-import NetworkMenu from './components/network-menu/index.vue';
+import TheNetworkMenu from './components/TheNetworkMenu.vue';
+import NetworkActivityAction from './views/network-activity/components/network-activity-action.vue';
 import { AccountsHeaderData } from './types/account';
 import ModalRate from './views/modal-rate/index.vue';
 import ModalUpdates from './modules/updates/ModalUpdates.vue';
@@ -476,6 +478,12 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
     });
   }
 };
+/** Deposit / Buy / Send / Swap, on the Assets and Activity tabs only. */
+const showActions = computed(
+  () =>
+    showNetworkMenu.value &&
+    ['assets', 'activity'].includes(route.name as string),
+);
 const showNetworkMenu = computed(() => {
   const selected = route.params.id as string;
   return (
@@ -526,19 +534,9 @@ body {
   font-family: 'Roboto', sans-serif;
 }
 
-.collapsed {
-  width: 360px;
-}
-
-.expanded {
-  width: 360px;
-}
-
 .app {
-  height: 600px;
   overflow: hidden;
   position: relative;
-  border-radius: 24px;
   background: var(--background-alternative);
   -webkit-transition:
     width 0.3s ease-in,
@@ -557,7 +555,7 @@ body {
     height 0.3s ease-in;
 
   &__loading {
-    height: 600px;
+    width: 100%;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -612,10 +610,5 @@ body {
 .slide-right-enter {
   opacity: 0;
   transform: translate(-2em, 0);
-}
-
-.restricted-container {
-  width: 800px;
-  height: 600px;
 }
 </style>

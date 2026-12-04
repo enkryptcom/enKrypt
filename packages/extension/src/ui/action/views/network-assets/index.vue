@@ -21,8 +21,6 @@
             v-if="isSolanaStakingBanner && selectedNetworkName == 'SOLANA'"
             @close="closeSolanaStakingBanner"
           />
-
-          <network-activity-action v-bind="$attrs" />
           <network-assets-header v-if="!isLoading && assets.length > 0" />
           <network-assets-error
             v-if="isFetchError"
@@ -75,7 +73,6 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
 import NetworkActivityTotal from '../network-activity/components/network-activity-total.vue';
-import NetworkActivityAction from '../network-activity/components/network-activity-action.vue';
 import NetworkAssetsItem from './components/network-assets-item.vue';
 import NetworkAssetsHeader from './components/network-assets-header.vue';
 import NetworkAssetsLoading from './components/network-assets-loading.vue';
@@ -213,7 +210,7 @@ const closeSolanaStakingBanner = () => {
 
 .container {
   width: 100%;
-  height: 600px;
+  height: 100%;
   background-color: @white;
   box-shadow: 0px 0px 3px rgba(0, 0, 0, 0.16);
   margin: 0;
@@ -235,9 +232,8 @@ const closeSolanaStakingBanner = () => {
     margin: auto;
     width: 100%;
     height: 100%;
-    max-height: 530px;
     margin: 0;
-    padding: 68px 0 68px 0 !important;
+    padding: 0 0 16px 0 !important;
     box-sizing: border-box;
 
     &.ps--active-y {
@@ -261,7 +257,7 @@ const closeSolanaStakingBanner = () => {
 .network-assets__scroll-area {
   .ps__rail-y {
     right: 3px !important;
-    margin: 59px 0 !important;
+    margin: 0 !important;
   }
 }
 </style>

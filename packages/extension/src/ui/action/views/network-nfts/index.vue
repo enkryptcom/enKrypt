@@ -178,7 +178,7 @@ const isFavorite = computed(() => {
 
 .container {
   width: 100%;
-  height: 550px;
+  height: 100%;
   background-color: @white;
   box-shadow: 0px 0px 3px rgba(0, 0, 0, 0.16);
   margin: 0;
@@ -196,9 +196,9 @@ const isFavorite = computed(() => {
     position: relative;
     margin: auto;
     width: 100%;
-    max-height: 600px;
+    height: 100%;
     margin: 0;
-    padding: 56px 0 56px 0 !important;
+    padding: 0 0 16px 0 !important;
     box-sizing: border-box;
 
     &.ps--active-y {
@@ -209,7 +209,7 @@ const isFavorite = computed(() => {
 .network-nfts__scroll-area {
   .ps__rail-y {
     right: 3px !important;
-    margin: 59px 0 !important;
+    margin: 0 !important;
   }
 }
 </style>

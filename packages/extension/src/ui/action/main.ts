@@ -6,7 +6,7 @@ import * as filters from './utils/filters';
 import Vue3Lottie from 'vue3-lottie';
 import { createPinia } from 'pinia';
 //TEMP CHANGE - TAB Test
-import openAction from '@/libs/utils/open-action';
+import openAction, { isSidePanel } from '@/libs/utils/open-action';
 import Browser from 'webextension-polyfill';
 //remove upon test end
 
@@ -28,13 +28,15 @@ const mount = () => {
 };
 
 //TEMP CHANGE - TAB Test
-// The wallet runs in a full tab. The background normally makes the toolbar
-// icon open that tab directly (openActionOnClick), but if the toolbar popup
-// still shows (background not restarted yet, popup state reset), hand off to
-// the tab from here. `tabs.getCurrent()` is undefined inside a popup.
+// The wallet runs in the browser's side panel (or a full tab where there's no
+// side panel). The background makes the toolbar icon open it directly
+// (openActionOnClick), but if the toolbar popup still shows (background not
+// restarted yet, popup state reset), hand off to the tab from here.
+// `tabs.getCurrent()` is undefined inside a popup and inside the side panel,
+// so the side panel is recognised by its `?context=` flag.
 
 Browser.tabs.getCurrent().then(tab => {
-  if (tab) {
+  if (tab || isSidePanel()) {
     mount();
     return;
   }

@@ -185,6 +185,7 @@
               <div class="relative">
                 <AppIcon name="gift" size="s" class="text-icon-default" />
                 <span
+                  v-if="updatesIsLoaded && showUpdatesBtn"
                   class="absolute top-0 right-0 size-2 rounded-full bg-background-brand animate-pulse translate-x-1/2 -translate-y-1/2"
                 />
               </div>

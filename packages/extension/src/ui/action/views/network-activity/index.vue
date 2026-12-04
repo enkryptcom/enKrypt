@@ -14,8 +14,6 @@
           :symbol="props.network.currencyName"
           v-bind="$attrs"
         />
-
-        <network-activity-action v-bind="$attrs" />
         <div v-if="activities.length">
           <network-activity-transaction
             v-for="(item, index) in activities"
@@ -43,7 +41,6 @@
 
 <script setup lang="ts">
 import NetworkActivityTotal from './components/network-activity-total.vue';
-import NetworkActivityAction from './components/network-activity-action.vue';
 import NetworkActivityTransaction from './components/network-activity-transaction.vue';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import {
@@ -349,7 +346,7 @@ onUnmounted(() => {
 
 .container {
   width: 100%;
-  height: 600px;
+  height: 100%;
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 50%, @white 100%);
   box-shadow: none;
   margin: 0;
@@ -391,13 +388,13 @@ onUnmounted(() => {
     position: relative;
     margin: auto;
     width: 100%;
-    max-height: 540px;
+    height: 100%;
     margin: 0;
-    padding: 68px 0 0 0 !important;
+    padding: 0 0 16px 0 !important;
     box-sizing: border-box;
     .ps__rail-y {
       right: 3px !important;
-      margin: 59px 0 !important;
+      margin: 0 !important;
     }
     &.ps--active-y {
       padding-right: 0;
