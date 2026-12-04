@@ -6,7 +6,7 @@
       </a>
       <h3>Custom network</h3>
 
-      <a class="settings__close" @click="close()">
+      <a class="add-network__close" @click="close()">
         <close-icon />
       </a>
     </div>

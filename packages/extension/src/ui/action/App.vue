@@ -113,7 +113,7 @@ import AppMenu from './components/app-menu/index.vue';
 import NetworkMenu from './components/network-menu/index.vue';
 import { AccountsHeaderData } from './types/account';
 import ModalRate from './views/modal-rate/index.vue';
-import ModalUpdates from './views/updates/index.vue';
+import ModalUpdates from './modules/updates/ModalUpdates.vue';
 import Restricted from './views/restricted/ViewRestricted.vue';
 import { EnkryptProviderEventMethods, ProviderName } from '@/types/provider';
 import RateState from '@/libs/rate-state';
