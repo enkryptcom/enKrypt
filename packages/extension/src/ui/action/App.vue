@@ -1,7 +1,9 @@
 <template>
   <!-- Opened in the browser side panel, or a full tab where there's none
        (see libs/utils/open-action). -->
-  <div class="flex h-screen w-full flex-col bg-background-alternative">
+  <div
+    class="flex h-screen w-full flex-col bg-background-alternative max-w-[360px]"
+  >
     <div
       class="app restricted-container flex-1"
       v-if="isAddressRestricted.isRestricted || geoRestricted"
