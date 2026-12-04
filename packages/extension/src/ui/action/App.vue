@@ -2,7 +2,7 @@
   <!-- Opened in a full tab (see libs/utils/open-action), so the popup-sized
        frame is centered on the page like the onboarding card. -->
   <div
-    class="flex min-h-screen w-full items-center justify-center bg-background-default p-5"
+    class="flex min-h-screen w-full items-center justify-center bg-background-default"
   >
     <div
       :class="['app', 'restricted-container', 'expanded']"
@@ -22,16 +22,6 @@
       >
         <swap-looking-animation />
       </div>
-      <!-- <div v-show="!isLoading">
-        <app-menu
-          :active-network="currentNetwork"
-          @update:network="setNetwork"
-          @show:updates-dialog="setShowUpdatesDialog(true)"
-          @show:other-networks-dialog="addNetworkShow = true"
-          @action:lock-enkrypt="lockAction"
-        />
-      </div> -->
-
       <div
         v-show="!isLoading"
         :class="[
@@ -39,7 +29,7 @@
           'app__content',
         ]"
       >
-        <div class="bg-background-alternative p-2">
+        <div class="bg-background-alternative p-2 max-w-[360px]">
           <the-accounts-header
             v-show="showNetworkMenu"
             :account-info="accountHeaderData"
@@ -49,6 +39,9 @@
             @address-changed="onSelectedAddressChanged"
             @select:subnetwork="onSelectedSubnetworkChange"
             @toggle:deposit="toggleDepositWindow"
+            @update:network="setNetwork"
+            @action:lock-enkrypt="lockAction"
+            @show:updates-dialog="setShowUpdatesDialog(true)"
           />
         </div>
 
@@ -74,10 +67,6 @@
         />
       </div>
 
-      <add-network
-        v-if="addNetworkShow"
-        @close:popup="addNetworkShow = !addNetworkShow"
-      />
       <modal-rate v-model="isRatePopupOpen" />
       <modal-new-version
         v-if="updateShow"
@@ -123,7 +112,6 @@ import TheAccountsHeader from './components/accounts-header/TheAccountsHeader.vu
 import AppMenu from './components/app-menu/index.vue';
 import NetworkMenu from './components/network-menu/index.vue';
 import { AccountsHeaderData } from './types/account';
-import AddNetwork from './views/add-network/index.vue';
 import ModalRate from './views/modal-rate/index.vue';
 import ModalUpdates from './views/updates/index.vue';
 import Restricted from './views/restricted/ViewRestricted.vue';
@@ -161,7 +149,6 @@ const defaultNetwork = DEFAULT_EVM_NETWORK;
 const currentNetwork = ref<BaseNetwork>(defaultNetwork);
 const currentSubNetwork = ref<string>('');
 const kr = new PublicKeyRing();
-const addNetworkShow = ref(false);
 const updateShow = ref(false);
 const isLoading = ref(true);
 const currentVersion = __PACKAGE_VERSION__;

@@ -31,6 +31,7 @@
           <settings-start
             @action:currency="open('currency')"
             @action:backups="open('backups')"
+            @action:other-networks="emit('action:other-networks')"
             @action:reset="open('reset')"
             @action:recovery-phrase="recoveryPhraseAction"
             @action:support="supportAction"
@@ -76,6 +77,11 @@ const TITLES: Record<'main' | SubView, string> = {
 const EMPTY_MNEMONIC: MnemonicWithExtraWord = { mnemonic: '', extraWord: '' };
 
 const isOpen = defineModel<boolean>({ required: true });
+
+const emit = defineEmits<{
+  /** Settings → Other networks; the header opens the add-network flow. */
+  (e: 'action:other-networks'): void;
+}>();
 
 const view = ref<'main' | SubView>('main');
 /** Slide direction: into a sub screen moves left, back to main moves right. */

@@ -66,8 +66,9 @@ const toNetworkList = () => {
   }
 
   &__container {
-    width: 800px;
-    height: 600px;
+    // Whole viewport: the wallet runs in a tab now, not an 800×600 popup.
+    width: 100vw;
+    height: 100vh;
     left: 0px;
     top: 0px;
     position: fixed;

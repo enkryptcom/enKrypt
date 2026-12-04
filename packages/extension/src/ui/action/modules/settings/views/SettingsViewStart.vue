@@ -26,6 +26,12 @@
         description="Save your current list of accounts across all networks, so you don't need to re-generate them."
         @click="$emit('action:backups')"
       />
+      <settings-row
+        icon="globe-alt"
+        label="Other networks"
+        description="Add custom networks and turn test networks on or off."
+        @click="$emit('action:other-networks')"
+      />
     </section>
 
     <div class="h-px w-full bg-background-default-hover" />
@@ -195,6 +201,7 @@ defineOptions({ inheritAttrs: false });
 defineEmits<{
   (e: 'action:currency'): void;
   (e: 'action:backups'): void;
+  (e: 'action:other-networks'): void;
   (e: 'action:reset'): void;
   (e: 'action:support'): void;
 }>();

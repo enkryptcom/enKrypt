@@ -1,6 +1,6 @@
 <template>
   <!-- One modal for the whole accounts flow: the list is the default view;
-       add / rename / delete swap in with a back button. -->
+       networks / add / rename / delete swap in with a back button. -->
   <AppModal
     v-model="isOpen"
     :title="title"
@@ -9,8 +9,14 @@
     @back="showList"
     @closed="showList"
   >
+    <networks-view
+      v-if="view === 'networks'"
+      :active-network="network"
+      @select="selectNetwork"
+    />
+
     <add-account-form
-      v-if="view === 'add'"
+      v-else-if="view === 'add'"
       v-bind="$attrs"
       :network="network"
       @done="showList"
@@ -36,14 +42,54 @@
     />
 
     <div v-else class="flex flex-col gap-2">
-      <AppSearchbar
-        v-model="searchInput"
-        variant="default"
-        placeholder="Search Accounts"
-        :debounce="300"
-      />
+      <!-- Network + search stay pinned to the top of the modal body while
+           the account list scrolls under them (like the footer at the
+           bottom). Same background as the modal so rows don't show through. -->
+      <div
+        class="sticky top-0 z-10 flex flex-col gap-2 bg-background-alternative pb-2"
+      >
+        <!-- Current network; opens the Networks view. -->
+        <!-- Pill styled like the header's account switcher. -->
+        <button
+          type="button"
+          :aria-label="`Network: ${network.name_long}. Change network`"
+          class="inline-flex h-12 min-w-0 shrink-0 cursor-pointer items-center gap-2.5 self-start whitespace-nowrap rounded-full border border-border-default bg-background-alternative pr-2.5 pl-2 transition-colors hover:bg-background-default focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-border-focus w-full"
+          @click="openView('networks')"
+        >
+          <AppAvatar
+            type="cryptoAsset"
+            size="m"
+            :url="network.icon"
+            :symbol="network.currencyName"
+          />
+          <div class="text-left">
+            <p class="text-text-sm text-text-subtle mb-[1px]">Network</p>
+            <p class="truncate text-label-base text-text-default">
+              {{ network.name_long }}
+            </p>
+          </div>
+
+          <AppIcon
+            name="chevron-right"
+            size="xxs"
+            class="text-icon-subtle ml-auto"
+          />
+        </button>
+        <AppSearchbar
+          v-model="searchInput"
+          variant="default"
+          placeholder="Search Accounts"
+          :debounce="300"
+        />
+      </div>
 
       <div class="overscroll-y-auto">
+        <p
+          v-if="displayActive.length > 0"
+          class="pt-4 px-3 text-text-sm text-text-subtle"
+        >
+          {{ network.name_long }} compatible accounts
+        </p>
         <accounts-list-item
           v-for="(account, index) in displayActive"
           :key="index"
@@ -63,7 +109,7 @@
 
         <p
           v-if="displayInactive.length > 0"
-          class="pt-6 pr-3 pl-[60px] text-text-xs leading-4 tracking-[0.5px] text-text-subtle"
+          class="pt-6 px-3 text-text-sm text-text-subtle"
         >
           Incompatible accounts
         </p>
@@ -144,6 +190,9 @@ import DeleteAccountForm from './components/delete-account-form.vue';
 import AddHardwareAccount from '@action/icons/actions/add-hardware-account.vue';
 import ImportAccountIcon from '@action/icons/actions/import-account-icon.vue';
 import ImportAccount from '@action/views/import-account/index.vue';
+import NetworksView from './components/networks-view.vue';
+import AppAvatar from '@common/components/avatar/AppAvatar.vue';
+import AppIcon from '@common/components/icon/AppIcon.vue';
 import AppSearchbar from '@common/components/input/AppSearchbar.vue';
 import AppModal from '@common/components/modal/AppModal.vue';
 import { AccountsHeaderData } from '../../types/account';
@@ -161,6 +210,8 @@ const ACTION_BUTTON_CLASS =
 
 const emit = defineEmits<{
   (e: 'addressChanged', account: EnkryptAccount): void;
+  /** Picked in the Networks view; App switches with `setNetwork`. */
+  (e: 'update:network', network: BaseNetwork): void;
 }>();
 const isImportAccount = ref(false);
 const hwWallet = new HWwallets();
@@ -184,7 +235,7 @@ const props = defineProps({
     Views
   ========================
 */
-type View = 'list' | 'add' | 'rename' | 'delete';
+type View = 'list' | 'networks' | 'add' | 'rename' | 'delete';
 
 const view = ref<View>('list');
 /** The account being renamed / deleted. */
@@ -202,6 +253,8 @@ const showList = () => {
 
 const title = computed(() => {
   switch (view.value) {
+    case 'networks':
+      return 'Networks';
     case 'add':
       return `Add ${props.network.name_long} account`;
     case 'rename':
@@ -212,6 +265,13 @@ const title = computed(() => {
       return 'Accounts';
   }
 });
+
+// The accounts shown depend on the network, so return to the list to show
+// the new network's accounts.
+const selectNetwork = (selected: BaseNetwork) => {
+  if (selected.name !== props.network.name) emit('update:network', selected);
+  showList();
+};
 
 // The header owns the open state (`showAccounts` + `toggle`); bridge it to
 // AppModal's v-model so Esc, backdrop and the close button all go through it.

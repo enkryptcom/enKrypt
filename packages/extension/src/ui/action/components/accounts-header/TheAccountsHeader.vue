@@ -12,7 +12,7 @@
       <button
         type="button"
         :aria-expanded="showAccounts"
-        :aria-label="`Switch account, current: ${accountInfo.selectedAccount.name}`"
+        :aria-label="`Switch account, current: ${accountInfo.selectedAccount.name} on ${network.name_long}`"
         class="inline-flex h-10 min-w-0 shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-full border border-border-default bg-background-alternative pr-2.5 pl-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-border-focus"
         :class="{ 'hover:bg-background-default': !showAccounts }"
         @click="toggleAccounts"
@@ -116,14 +116,6 @@
         <AppTooltip text="Copy address" placement="bottom">
           <AppBtnIcon icon="copy" label="Copy address" @click="copy(address)" />
         </AppTooltip>
-        <AppTooltip text="View on Blockchain Explorer" placement="bottom">
-          <AppBtnIcon
-            icon="arrow-top-right-on-square"
-            label="View on Blockchain Explorer"
-            :href="externalLink"
-          />
-        </AppTooltip>
-
         <AppTooltip text="Account's QR code" placement="bottom">
           <AppBtnIcon
             icon="qr-code"
@@ -131,15 +123,89 @@
             @click="$emit('toggle:deposit')"
           />
         </AppTooltip>
-        <AppTooltip text="App" placement="bottom">
-          <AppBtnIcon
-            icon="cog-6-tooth"
-            size="m"
-            label="Settings"
-            class="shrink-0"
+        <!-- App menu: Explorer / Lock / Updates / Settings. -->
+        <AppDropdown size="s" menu-align="end" menu-role="menu">
+          <template #trigger="{ props: triggerProps, open: isMenuOpen }">
+            <AppTooltip text="Menu" placement="bottom">
+              <span class="relative inline-flex">
+                <AppBtnIcon
+                  v-bind="triggerProps"
+                  icon="bars-3"
+                  size="m"
+                  label="Menu"
+                  class="shrink-0"
+                />
+                <!-- New release not seen yet (the old "updated" badge).
+                     Hidden while the menu is open: the Updates row shows it. -->
+                <span
+                  v-if="updatesIsLoaded && showUpdatesBtn && !isMenuOpen"
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-2 right-1 size-2 rounded-full bg-background-brand animate-pulse -translate-y-1/3"
+                />
+              </span>
+            </AppTooltip>
+          </template>
+
+          <AppCell
+            size="small"
+            inset
+            role="menuitem"
+            title="View on Blockchain Explorer"
+            @click="openExplorer"
+          >
+            <template #prefix>
+              <AppIcon
+                name="arrow-top-right-on-square"
+                size="s"
+                class="text-icon-default"
+              />
+            </template>
+          </AppCell>
+          <AppCell
+            size="small"
+            inset
+            role="menuitem"
+            title="Lock Enkrypt"
+            @click="emit('action:lock-enkrypt')"
+          >
+            <template #prefix>
+              <AppIcon name="lock-closed" size="s" class="text-icon-default" />
+            </template>
+          </AppCell>
+          <AppCell
+            v-if="updatesIsLoaded"
+            size="small"
+            inset
+            role="menuitem"
+            title="Updates"
+            :aria-label="showUpdatesBtn ? 'Updates, new release' : undefined"
+            @click="openUpdates"
+          >
+            <template #prefix>
+              <div class="relative">
+                <AppIcon name="gift" size="s" class="text-icon-default" />
+                <span
+                  class="absolute top-0 right-0 size-2 rounded-full bg-background-brand animate-pulse translate-x-1/2 -translate-y-1/2"
+                />
+              </div>
+            </template>
+            <!-- New release not seen yet: same dot as on the menu button.
+                 `indicator` (not `suffix`) so clicks still reach the row. -->
+            <!-- <template v-if="showUpdatesBtn" #indicator>
+            </template> -->
+          </AppCell>
+          <AppCell
+            size="small"
+            inset
+            role="menuitem"
+            title="Settings"
             @click="isSettingsOpen = true"
-          />
-        </AppTooltip>
+          >
+            <template #prefix>
+              <AppIcon name="cog-6-tooth" size="s" class="text-icon-default" />
+            </template>
+          </AppCell>
+        </AppDropdown>
       </div>
     </div>
 
@@ -149,6 +215,7 @@
       :show-accounts="showAccounts"
       :toggle="toggleAccounts"
       v-bind="$attrs"
+      @update:network="changeNetwork"
     />
 
     <deposit
@@ -159,7 +226,16 @@
       @toggle:deposit="$emit('toggle:deposit')"
     />
 
-    <settings-dialog v-model="isSettingsOpen" />
+    <settings-dialog
+      v-model="isSettingsOpen"
+      @action:other-networks="openOtherNetworks"
+    />
+
+    <!-- Opened from Settings → Other networks (was the app-menu ⋯ menu). -->
+    <add-network
+      v-if="isAddNetworkOpen"
+      @close:popup="isAddNetworkOpen = false"
+    />
   </header>
 </template>
 
@@ -176,6 +252,13 @@ import ModalAccounts from '@action/modules/accounts/ModalAccounts.vue';
 import Deposit from '@action/views/deposit/index.vue';
 import Notification from '@action/components/notification/index.vue';
 import SettingsDialog from '@action/modules/settings/SettingsDialog.vue';
+import AddNetwork from '@action/views/add-network/index.vue';
+import AppCell from '@common/components/cell/AppCell.vue';
+import AppDropdown from '@common/components/dropdown/AppDropdown.vue';
+import { useUpdatesStore } from '@action/store/updates-store';
+import { storeToRefs } from 'pinia';
+import { trackUpdatesEvents } from '@/libs/metrics';
+import { UpdatesEventType, UpdatesOpenLocation } from '@/libs/metrics/types';
 import SubnetList from './components/subnet-list.vue';
 import type { AccountsHeaderData } from '@action/types/account';
 import { BaseNetwork, SubNetworkOptions } from '@/types/base-network';
@@ -201,15 +284,56 @@ const props = defineProps({
 const emit = defineEmits<{
   (e: 'toggle:deposit'): void;
   (e: 'select:subnetwork', id: string): void;
+  /** From the accounts modal's Networks view. */
+  (e: 'update:network', network: BaseNetwork): void;
+  /** App menu → Lock Enkrypt; App runs `lockAction`. */
+  (e: 'action:lock-enkrypt'): void;
+  /** App menu → Updates; App opens the updates dialog. */
+  (e: 'show:updates-dialog'): void;
 }>();
 
 const router = useRouter();
 const isSettingsOpen = ref(false);
 
+/*
+  ========================
+    App menu
+  ========================
+*/
+const updatesStore = useUpdatesStore();
+const { updatesIsLoaded, showUpdatesBtn } = storeToRefs(updatesStore);
+
+// Same as the old app-menu "Updates" item.
+const openUpdates = () => {
+  showUpdatesBtn.value = false;
+  emit('show:updates-dialog');
+  trackUpdatesEvents(UpdatesEventType.UpdatesOpen, {
+    network: props.network.name,
+    location: UpdatesOpenLocation.settings,
+  });
+};
+
+const isAddNetworkOpen = ref(false);
+
+// Settings closes first so the (legacy) add-network overlay isn't under it.
+const openOtherNetworks = () => {
+  isSettingsOpen.value = false;
+  isAddNetworkOpen.value = true;
+};
+
 /* Accounts list */
 const showAccounts = ref(false);
 const toggleAccounts = () => {
   showAccounts.value = !showAccounts.value;
+};
+
+// Picking a network in the accounts modal makes App push the new network's
+// route. Any other navigation closes the modal (see `beforeEach` below); this
+// one must not, so the user lands back on the accounts list.
+let keepAccountsOnNextRoute = false;
+const changeNetwork = (network: BaseNetwork) => {
+  keepAccountsOnNextRoute = true;
+  emit('update:network', network);
 };
 
 const address = computed(() =>
@@ -228,6 +352,9 @@ const isBalanceLoading = computed(() => cryptoAmount.value === '~');
 const externalLink = computed(() =>
   props.network.blockExplorerAddr.replace('[[address]]', address.value),
 );
+const openExplorer = () => {
+  window.open(externalLink.value, '_blank', 'noopener,noreferrer');
+};
 
 /* Copy address */
 const isCopied = ref(false);
@@ -296,7 +423,8 @@ watch(() => props.network, checkAndSetSubNetwork);
 
 onMounted(async () => {
   router.beforeEach((to, from, next) => {
-    showAccounts.value = false;
+    if (keepAccountsOnNextRoute) keepAccountsOnNextRoute = false;
+    else showAccounts.value = false;
     next();
   });
 

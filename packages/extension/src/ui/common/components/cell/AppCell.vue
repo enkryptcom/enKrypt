@@ -15,7 +15,7 @@
         ($slots.suffix
           ? '[&>:not([data-test=cell-suffix])]:opacity-30'
           : 'opacity-30'),
-      { '!bg-background-default-hover': selected },
+      { '!bg-background-default': selected },
     ]"
     :role="isInteractive ? 'button' : undefined"
     :tabindex="isInteractive ? 0 : undefined"
