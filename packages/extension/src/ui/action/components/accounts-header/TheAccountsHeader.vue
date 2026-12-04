@@ -226,16 +226,7 @@
       @toggle:deposit="$emit('toggle:deposit')"
     />
 
-    <settings-dialog
-      v-model="isSettingsOpen"
-      @action:other-networks="openOtherNetworks"
-    />
-
-    <!-- Opened from Settings → Other networks (was the app-menu ⋯ menu). -->
-    <add-network
-      v-if="isAddNetworkOpen"
-      @close:popup="isAddNetworkOpen = false"
-    />
+    <settings-dialog v-model="isSettingsOpen" />
   </header>
 </template>
 
@@ -252,7 +243,6 @@ import ModalAccounts from '@action/modules/accounts/ModalAccounts.vue';
 import DepositModal from '@action/components/DepositModal.vue';
 import Notification from '@action/components/notification/index.vue';
 import SettingsDialog from '@action/modules/settings/SettingsDialog.vue';
-import AddNetwork from '@action/views/add-network/index.vue';
 import AppCell from '@common/components/cell/AppCell.vue';
 import AppDropdown from '@common/components/dropdown/AppDropdown.vue';
 import { useUpdatesStore } from '@action/store/updates-store';
@@ -311,14 +301,6 @@ const openUpdates = () => {
     network: props.network.name,
     location: UpdatesOpenLocation.settings,
   });
-};
-
-const isAddNetworkOpen = ref(false);
-
-// Settings closes first so the (legacy) add-network overlay isn't under it.
-const openOtherNetworks = () => {
-  isSettingsOpen.value = false;
-  isAddNetworkOpen.value = true;
 };
 
 /* Accounts list */

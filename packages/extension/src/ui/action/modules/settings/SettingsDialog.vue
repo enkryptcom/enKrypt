@@ -31,7 +31,7 @@
           <settings-start
             @action:currency="open('currency')"
             @action:backups="open('backups')"
-            @action:other-networks="emit('action:other-networks')"
+            @action:other-networks="open('networks')"
             @action:reset="open('reset')"
             @action:recovery-phrase="recoveryPhraseAction"
             @action:support="supportAction"
@@ -48,6 +48,14 @@
             :show-header="false"
           />
           <reset-wallet v-else-if="view === 'reset'" />
+          <settings-networks
+            v-else-if="view === 'networks'"
+            @add-custom="open('custom-network')"
+          />
+          <settings-custom-network
+            v-else-if="view === 'custom-network'"
+            @done="backToNetworks"
+          />
         </div>
       </Transition>
     </div>
@@ -61,10 +69,15 @@ import SettingsStart from '@action/modules/settings/views/SettingsViewStart.vue'
 import SettingsCurrency from '@action/modules/settings/views/SettingsViewCurrency.vue';
 import SettingsRecovery from '@action/modules/settings/views/SettingsViewRecovery.vue';
 import SettingsBackups from '@action/modules/settings/views/SettingsViewBackups.vue';
+import SettingsNetworks from '@action/modules/settings/views/SettingsViewNetworks.vue';
+import SettingsCustomNetwork from '@action/modules/settings/views/SettingsViewCustomNetwork.vue';
 import ResetWallet from '@action/views/reset-wallet/index.vue';
+import { trackNetwork } from '@/libs/metrics';
+import { NetworkChangeEvents } from '@/libs/metrics/types';
 import { MnemonicWithExtraWord } from '@enkryptcom/types';
 
-type SubView = 'currency' | 'backups' | 'phrase' | 'reset';
+type SubView =
+  'currency' | 'backups' | 'phrase' | 'reset' | 'networks' | 'custom-network';
 
 const TITLES: Record<'main' | SubView, string> = {
   main: 'Settings',
@@ -72,16 +85,13 @@ const TITLES: Record<'main' | SubView, string> = {
   backups: 'Settings backup',
   phrase: 'Recovery phrase',
   reset: 'Reset wallet?',
+  networks: 'Other networks',
+  'custom-network': 'Custom network',
 };
 
 const EMPTY_MNEMONIC: MnemonicWithExtraWord = { mnemonic: '', extraWord: '' };
 
 const isOpen = defineModel<boolean>({ required: true });
-
-const emit = defineEmits<{
-  /** Settings → Other networks; the header opens the add-network flow. */
-  (e: 'action:other-networks'): void;
-}>();
 
 const view = ref<'main' | SubView>('main');
 /** Slide direction: into a sub screen moves left, back to main moves right. */
@@ -90,12 +100,26 @@ const title = computed(() => TITLES[view.value]);
 const mnemonic = ref<MnemonicWithExtraWord>(EMPTY_MNEMONIC);
 
 const open = (target: SubView) => {
+  if (target === 'custom-network') {
+    trackNetwork(NetworkChangeEvents.NetworkAddCustomClicked, {});
+  }
   isForward.value = true;
   view.value = target;
 };
 
+/** Custom network sits under Other networks, so back returns there. */
+const backToNetworks = () => {
+  isForward.value = false;
+  view.value = 'networks';
+};
+
 // Never keep the recovery phrase around once its screen is left.
 const goBack = () => {
+  if (view.value === 'custom-network') {
+    trackNetwork(NetworkChangeEvents.NetworkCustomBackButton, {});
+    backToNetworks();
+    return;
+  }
   mnemonic.value = EMPTY_MNEMONIC;
   isForward.value = false;
   view.value = 'main';

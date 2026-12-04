@@ -80,11 +80,7 @@
                 "
                 @click="togglePinned(network)"
               >
-                <span
-                  class="size-4 bg-current"
-                  :style="PIN_MASK"
-                  aria-hidden="true"
-                />
+                <PinGlyph />
               </AppBtnIcon>
             </template>
           </AppCell>
@@ -97,11 +93,7 @@
       >
         <template v-if="showPinHint">
           Press
-          <span
-            class="inline-block size-4 bg-current text-icon-brand"
-            :style="PIN_MASK"
-            aria-label="pin"
-          />
+          <PinGlyph class="text-icon-brand" />
           to add your favorite network here.
         </template>
         <template v-else>{{ emptyMessage }}</template>
@@ -114,7 +106,7 @@
 import { computed, onMounted, PropType, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import draggable from 'vuedraggable';
-import pinIconUrl from '@/assets/icons/pin-icon.svg';
+import PinGlyph from '@action/components/PinGlyph.vue';
 import AppAvatar from '@common/components/avatar/AppAvatar.vue';
 import AppBtnIcon from '@common/components/buttons/AppBtnIcon.vue';
 import AppCell from '@common/components/cell/AppCell.vue';
@@ -159,16 +151,6 @@ const networkType = (network: Network) =>
     Pinned
   ========================
 */
-// pin-icon.svg has a hard-coded blue fill, so it's used as a mask over
-// `bg-current`: the glyph then takes the text colour (brand when pinned,
-// subtle when not).
-const PIN_MASK = {
-  maskImage: `url("${pinIconUrl}")`,
-  maskSize: 'contain',
-  maskRepeat: 'no-repeat',
-  maskPosition: 'center',
-};
-
 const isPinned = (network: BaseNetwork) =>
   pinnedNetworkNames.value.includes(network.name);
 
