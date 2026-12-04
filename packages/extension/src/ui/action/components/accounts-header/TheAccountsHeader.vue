@@ -218,7 +218,7 @@
       @update:network="changeNetwork"
     />
 
-    <deposit
+    <deposit-modal
       v-if="accountInfo.selectedAccount"
       :account="accountInfo.selectedAccount"
       :show-deposit="showDeposit"
@@ -249,7 +249,7 @@ import AppAvatarBadge from '@common/components/avatar/AppAvatarBadge.vue';
 import useAccountInfo from '@action/composables/account-info';
 import AppTooltip from '@common/components/tooltip/AppTooltip.vue';
 import ModalAccounts from '@action/modules/accounts/ModalAccounts.vue';
-import Deposit from '@action/views/deposit/index.vue';
+import DepositModal from '@action/components/DepositModal.vue';
 import Notification from '@action/components/notification/index.vue';
 import SettingsDialog from '@action/modules/settings/SettingsDialog.vue';
 import AddNetwork from '@action/views/add-network/index.vue';

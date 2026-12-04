@@ -53,7 +53,7 @@
 
       <network-assets-loading v-if="isLoading" />
 
-      <deposit
+      <deposit-modal
         v-if="!!props.accountInfo.selectedAccount"
         :account="props.accountInfo.selectedAccount"
         :show-deposit="showDeposit"
@@ -87,7 +87,7 @@ import type { AccountsHeaderData } from '../../types/account';
 import accountInfoComposable from '@action/composables/account-info';
 import { BaseNetwork } from '@/types/base-network';
 import scrollSettings from '@/libs/utils/scroll-settings';
-import Deposit from '@action/views/deposit/index.vue';
+import DepositModal from '@action/components/DepositModal.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CustomEvmToken from './components/custom-evm-token.vue';
 import CustomMassaToken from './components/custom-massa-token.vue';
