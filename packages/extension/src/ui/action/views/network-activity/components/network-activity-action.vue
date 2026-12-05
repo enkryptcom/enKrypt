@@ -4,7 +4,7 @@
        brand filled icon over an overline label, grey on hover. -->
   <nav
     aria-label="Wallet actions"
-    class="fixed bottom-0 box-border flex w-full items-center border-t border-border-default bg-background-alternative pt-1"
+    class="fixed bottom-0 box-border flex w-full items-center border-t border-border-default bg-background-alternative pt-3"
   >
     <button type="button" :class="ITEM_CLASS" @click="$emit('toggle:deposit')">
       <AppIcon

@@ -123,6 +123,35 @@
             @click="$emit('toggle:deposit')"
           />
         </AppTooltip>
+        <!-- View: side panel / popup over the page / new tab. The current one
+             is selected; picking another opens the wallet there. -->
+        <AppDropdown size="s" menu-align="end" menu-role="menu">
+          <template #trigger="{ props: triggerProps }">
+            <AppTooltip text="Open wallet in" placement="bottom">
+              <AppBtnIcon
+                v-bind="triggerProps"
+                icon="computer-desktop"
+                label="Open wallet in"
+              />
+            </AppTooltip>
+          </template>
+
+          <AppCell
+            v-for="option in viewOptions"
+            :key="option.mode"
+            size="small"
+            inset="px-2"
+            role="menuitemradio"
+            :aria-checked="option.mode === currentView"
+            :selected="option.mode === currentView"
+            :title="option.label"
+            @click="switchViewMode(option.mode)"
+          >
+            <template #prefix>
+              <AppIcon :name="option.icon" size="s" class="text-icon-default" />
+            </template>
+          </AppCell>
+        </AppDropdown>
         <!-- App menu: Explorer / Lock / Updates / Settings. -->
         <AppDropdown size="s" menu-align="end" menu-role="menu">
           <template #trigger="{ props: triggerProps, open: isMenuOpen }">
@@ -251,6 +280,13 @@ import { storeToRefs } from 'pinia';
 import { trackUpdatesEvents } from '@/libs/metrics';
 import { UpdatesEventType, UpdatesOpenLocation } from '@/libs/metrics/types';
 import SubnetList from './components/subnet-list.vue';
+import {
+  getCurrentView,
+  hasSidePanel,
+  switchViewMode,
+  type ViewMode,
+} from '@/libs/utils/open-action';
+import type { IconName } from '@common/components/icon/icons';
 import type { AccountsHeaderData } from '@action/types/account';
 import { BaseNetwork, SubNetworkOptions } from '@/types/base-network';
 import DomainState from '@/libs/domain-state';
@@ -284,6 +320,27 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+
+/*
+  ========================
+    View mode
+  ========================
+*/
+// Side panel only where the browser has one (not Opera).
+const viewOptions = (
+  [
+    {
+      mode: 'side-panel',
+      label: 'Side panel',
+      icon: 'arrow-right-end-on-rectangle',
+    },
+    { mode: 'popup', label: 'Popup over page', icon: 'rectangle-group' },
+    { mode: 'tab', label: 'New tab', icon: 'arrow-top-right-on-square' },
+  ] satisfies { mode: ViewMode; label: string; icon: IconName }[]
+).filter(option => option.mode !== 'side-panel' || hasSidePanel());
+
+const currentView = ref<ViewMode>();
+getCurrentView().then(view => (currentView.value = view));
 const isSettingsOpen = ref(false);
 
 /*

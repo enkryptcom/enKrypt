@@ -17,10 +17,7 @@
           />
 
           <!-- Banners -->
-          <network-assets-solana-staking-banner
-            v-if="isSolanaStakingBanner && selectedNetworkName == 'SOLANA'"
-            @close="closeSolanaStakingBanner"
-          />
+
           <network-assets-header v-if="!isLoading && assets.length > 0" />
           <network-assets-error
             v-if="isFetchError"
@@ -72,7 +69,7 @@
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
-import NetworkActivityTotal from '../network-activity/components/network-activity-total.vue';
+import NetworkActivityTotal from '@action/views/network-activity/components/network-activity-total.vue';
 import NetworkAssetsItem from './components/network-assets-item.vue';
 import NetworkAssetsHeader from './components/network-assets-header.vue';
 import NetworkAssetsLoading from './components/network-assets-loading.vue';
@@ -80,7 +77,7 @@ import NetworkAssetsError from './components/network-assets-error.vue';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import { computed, onMounted, type PropType, ref, toRef, watch } from 'vue';
 import type { AssetsType } from '@/types/provider';
-import type { AccountsHeaderData } from '../../types/account';
+import type { AccountsHeaderData } from '@action/types/account';
 import accountInfoComposable from '@action/composables/account-info';
 import { BaseNetwork } from '@/types/base-network';
 import scrollSettings from '@/libs/utils/scroll-settings';

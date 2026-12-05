@@ -111,8 +111,8 @@ import Tooltip from '@/ui/action/components/tooltip/index.vue';
 import BigNumber from 'bignumber.js';
 import { BaseNetwork } from '@/types/base-network';
 import { MRC20 } from '@massalabs/massa-web3';
-import MassaAPI from '../../../../../providers/massa/libs/api';
-import { MassaNetwork } from '../../../../../providers/massa/networks/massa-base';
+import MassaAPI from '@/providers/massa/libs/api';
+import { MassaNetwork } from '@/providers/massa/networks/massa-base';
 
 interface IProps {
   network: BaseNetwork;

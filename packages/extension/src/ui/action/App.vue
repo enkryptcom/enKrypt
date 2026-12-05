@@ -46,7 +46,7 @@
           />
         </div>
 
-        <div class="min-h-0 flex-1 bg-background-default">
+        <div class="min-h-0 flex-1 bg-background-default pb-[57px]">
           <router-view v-slot="{ Component }" name="view">
             <transition :name="transitionName" mode="out-in">
               <component
@@ -63,7 +63,7 @@
           </router-view>
         </div>
 
-        <network-activity-action
+        <the-network-actions-menu
           v-if="showActions"
           class="shrink-0"
           @toggle:deposit="toggleDepositWindow"
@@ -114,7 +114,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Browser from 'webextension-polyfill';
 import TheAccountsHeader from './components/accounts-header/TheAccountsHeader.vue';
 import TheNetworkMenu from './components/TheNetworkMenu.vue';
-import NetworkActivityAction from './views/network-activity/components/network-activity-action.vue';
+import TheNetworkActionsMenu from './components/TheNetworkActionsMenu.vue';
 import { AccountsHeaderData } from './types/account';
 import ModalRate from './views/modal-rate/index.vue';
 import ModalUpdates from './modules/updates/ModalUpdates.vue';
