@@ -1,12 +1,17 @@
 import MarketData from '@/libs/market-data';
 import { BaseNetwork } from '@/types/base-network';
 import { computed, ref, watch, onMounted, Ref } from 'vue';
+import BigNumber from 'bignumber.js';
+import type { AssetsType } from '@/types/provider';
 import { AccountsHeaderData } from '../types/account';
 import { formatFloatingPointValue } from '../utils/filters';
 const defaultFiatVal = '0.00';
 export default (
   network: Ref<BaseNetwork>,
   accountInfo: Ref<AccountsHeaderData>,
+  // Optional: the account's assets on this network (native coin included).
+  // `null` means they are still loading.
+  assets?: Ref<AssetsType[] | null>,
 ) => {
   const marketData = new MarketData();
   const fiatAmount = ref<string>(defaultFiatVal);
@@ -50,6 +55,32 @@ export default (
       }
     }
   };
+  // Assets other than the network's native coin.
+  const otherTokens = computed(() => {
+    if (!assets?.value) return [];
+    const nativeIdx = assets.value.findIndex(
+      a => !a.contract && a.symbol === network.value.currencyName,
+    );
+    return assets.value.filter((_, idx) => idx !== nativeIdx);
+  });
+
+  const otherTokensCount = computed(() => otherTokens.value.length);
+
+  // USD value of the native balance plus every other token. '~' while
+  // loading, like cryptoAmount. Without an asset list it is the native
+  // coin's value alone.
+  const totalPortfolioValue = computed(() => {
+    if (cryptoAmountRaw.value === '~') return '~';
+    if (!assets) return fiatAmount.value;
+    if (assets.value === null) return '~';
+    return otherTokens.value
+      .reduce(
+        (sum, token) => sum.plus(token.balanceUSD || 0),
+        new BigNumber(fiatAmount.value),
+      )
+      .toString();
+  });
+
   watch(cryptoAmount, updateFiatValues);
   onMounted(() => {
     updateFiatValues();
@@ -57,6 +88,8 @@ export default (
   return {
     cryptoAmount,
     fiatAmount,
+    totalPortfolioValue,
+    otherTokensCount,
     tokenPrice,
     priceChangePercentage,
     sparkline,

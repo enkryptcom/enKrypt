@@ -1,60 +1,50 @@
 <template>
-  <div class="asset-item-wrapper">
-    <a class="asset-item" @click="toggleDetail()">
-      <!-- Token Identity -->
-      <div class="asset-item__identity">
-        <div class="asset-item__icon-wrapper">
-          <img :src="token.icon" alt="" />
-        </div>
-        <div class="asset-item__name-block">
-          <h4 v-if="token.name.length <= 18" class="asset-item__name">
-            {{ token.name }}
-          </h4>
-          <tooltip v-else :text="token.name">
-            <h4 class="asset-item__name">
-              {{ `${token.name.slice(0, 15)}...` }}
-            </h4>
-          </tooltip>
-          <p class="asset-item__balance">
-            {{ token.balancef }}
-            <span v-if="token.symbol.length <= 6" class="asset-item__symbol">
-              {{ token.symbol }}
-            </span>
-            <tooltip v-else :text="token.symbol">
-              <span class="asset-item__symbol">{{
-                `${token.symbol.slice(0, 6)}...`
-              }}</span>
-            </tooltip>
-          </p>
-        </div>
-      </div>
+  <!-- One token on the Assets tab: avatar, name and balance; sparkline, fiat
+       value and 24h change on the right (MEW Cell with a balance-performance
+       accessory). Clicking it opens the token's detail view. -->
+  <div class="px-2">
+    <AppCell
+      inset="px-2"
+      :title="token.name"
+      :description="`${token.balancef} ${token.symbol}`"
+      @click="toggleDetail"
+    >
+      <template #avatar="{ size }">
+        <AppAvatar
+          type="cryptoAsset"
+          :size="size"
+          :url="token.icon"
+          :symbol="token.symbol"
+        />
+      </template>
 
-      <!-- Price Change & Sparkline -->
-      <div v-if="token.priceChangePercentage !== 0" class="asset-item__market">
-        <div
-          class="asset-item__change-badge"
-          :class="{
-            'is-negative': token.priceChangePercentage < 0,
-            'is-positive': token.priceChangePercentage >= 0,
-          }"
-        >
-          <sparkline-up v-if="token.priceChangePercentage >= 0" />
-          <sparkline-down v-if="token.priceChangePercentage < 0" />
-          <span>{{ Math.abs(token.priceChangePercentage).toFixed(2) }}%</span>
+      <template #accessory>
+        <div class="flex items-center gap-3">
+          <v-chart
+            v-if="hasChange && token.sparkline !== ''"
+            class="h-6 w-14"
+            :option="option"
+          />
+          <div class="flex min-h-10 flex-col items-end justify-center">
+            <p class="text-label-base text-text-default">
+              {{ $filters.parseCurrency(token.balanceUSD) }}
+            </p>
+            <p
+              v-if="hasChange"
+              :class="[
+                'text-text-sm',
+                isUp ? 'text-text-success' : 'text-text-error',
+              ]"
+            >
+              {{ formatChange(token.priceChangePercentage) }}
+            </p>
+            <p v-else class="text-text-sm text-text-subtle">
+              @{{ $filters.parseCurrency(token.value) }}
+            </p>
+          </div>
         </div>
-        <v-chart class="asset-item__chart" :option="option" />
-      </div>
-
-      <!-- Value -->
-      <div class="asset-item__value">
-        <h4 class="asset-item__usd">
-          {{ $filters.parseCurrency(token.balanceUSD) }}
-        </h4>
-        <p class="asset-item__price">
-          {{ $filters.parseCurrency(token.value) }}
-        </p>
-      </div>
-    </a>
+      </template>
+    </AppCell>
 
     <asset-detail-view
       v-model="isDetail"
@@ -70,11 +60,11 @@
 import { PropType, ref, computed, onMounted } from 'vue';
 import { CustomErc20Token } from '@/libs/tokens-state/types';
 import { BaseNetwork } from '@/types/base-network';
-import SparklineUp from '@action/icons/asset/sparkline-up.vue';
-import SparklineDown from '@action/icons/asset/sparkline-down.vue';
 import AssetDetailView from '@action/views/asset-detail-view/index.vue';
 import { AssetsType } from '@/types/provider';
-import Tooltip from '@/ui/action/components/tooltip/index.vue';
+import AppAvatar from '@common/components/avatar/AppAvatar.vue';
+import AppCell from '@common/components/cell/AppCell.vue';
+import { formatChange } from '@common/components/cell/cellSizes';
 import { use } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 import { LineChart } from 'echarts/charts';
@@ -96,50 +86,46 @@ const props = defineProps({
 });
 use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
 
-const option = ref({
-  width: 56,
-  height: 24,
-  color: [props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444'],
-  grid: { show: false, left: 0, top: 0, right: 0, bottom: 0 },
-  xAxis: [
-    {
-      show: false,
-      type: 'category',
-      showGrid: false,
-      boundaryGap: false,
-      splitLine: {
+const hasChange = computed(() => props.token.priceChangePercentage !== 0);
+const isUp = computed(() => props.token.priceChangePercentage >= 0);
+
+// ECharts needs real colours: read the success / error text tokens so the
+// line matches the change text (and the theme).
+const tokenColor = (name: string, fallback: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim() ||
+  fallback;
+
+const option = computed(() => {
+  const color = isUp.value
+    ? tokenColor('--text-success', '#16a34a')
+    : tokenColor('--text-error', '#dc2626');
+  return {
+    width: 56,
+    height: 24,
+    color: [color],
+    grid: { show: false, left: 0, top: 0, right: 0, bottom: 0 },
+    xAxis: [
+      {
         show: false,
+        type: 'category',
+        boundaryGap: false,
+        splitLine: { show: false },
       },
-    },
-  ],
-  yAxis: [
-    {
-      show: false,
-      type: 'value',
-      splitLine: {
-        show: false,
+    ],
+    yAxis: [{ show: false, type: 'value', splitLine: { show: false } }],
+    series: [
+      {
+        type: 'line',
+        smooth: true,
+        lineStyle: { width: 1.5 },
+        areaStyle: { opacity: 0.1, color },
+        showSymbol: false,
+        emphasis: { focus: 'none' },
+        data:
+          props.token.sparkline !== '' ? JSON.parse(props.token.sparkline) : [],
       },
-    },
-  ],
-  series: [
-    {
-      type: 'line',
-      smooth: true,
-      lineStyle: {
-        width: 1.5,
-      },
-      areaStyle: {
-        opacity: 0.1,
-        color: props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444',
-      },
-      showSymbol: false,
-      emphasis: {
-        focus: 'none',
-      },
-      data:
-        props.token.sparkline !== '' ? JSON.parse(props.token.sparkline) : [],
-    },
-  ],
+    ],
+  };
 });
 
 const customTokens = ref<CustomErc20Token[]>([]);
@@ -193,179 +179,3 @@ const toggleDetail = () => {
   isDetail.value = !isDetail.value;
 };
 </script>
-
-<style lang="less">
-@import '@action/styles/theme.less';
-
-.asset-item-wrapper {
-  padding: 0 12px;
-}
-
-.asset-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px;
-  border-radius: 12px;
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 0.2s ease;
-  position: relative;
-
-  &:hover {
-    background: linear-gradient(
-      135deg,
-      rgba(117, 89, 209, 0.04) 0%,
-      rgba(117, 89, 209, 0.02) 100%
-    );
-  }
-
-  &:active {
-    transform: scale(0.995);
-  }
-
-  // Token Identity Section
-  &__identity {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  &__icon-wrapper {
-    position: relative;
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-
-    img {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      object-fit: contain;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      background: @white;
-    }
-  }
-
-  &__name-block {
-    min-width: 0;
-    flex: 1;
-  }
-
-  &__name {
-    font-size: 15px;
-    font-weight: 600;
-    color: @primaryLabel;
-    margin: 0 0 2px 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    line-height: 1.3;
-  }
-
-  &__balance {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 13px;
-    font-weight: 400;
-    color: @secondaryLabel;
-    margin: 0;
-    white-space: nowrap;
-  }
-
-  &__symbol {
-    text-transform: uppercase;
-    font-weight: 500;
-    color: @tertiaryLabel;
-    font-size: 12px;
-  }
-
-  // Market Data Section
-  &__market {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    width: 80px;
-    flex-shrink: 0;
-  }
-
-  &__change-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-
-    &.is-positive {
-      color: #16a34a;
-
-      svg {
-        width: 10px;
-        height: 10px;
-      }
-    }
-
-    &.is-negative {
-      color: #dc2626;
-
-      svg {
-        width: 10px;
-        height: 10px;
-      }
-    }
-  }
-
-  &__chart {
-    height: 24px;
-    width: 56px;
-  }
-
-  // Value Section
-  &__value {
-    text-align: right;
-    width: 90px;
-    flex-shrink: 0;
-  }
-
-  &__usd {
-    font-size: 15px;
-    font-weight: 600;
-    color: @primaryLabel;
-    margin: 0 0 2px 0;
-    line-height: 1.3;
-  }
-
-  &__price {
-    font-size: 12px;
-    font-weight: 400;
-    color: @tertiaryLabel;
-    margin: 0;
-
-    &::before {
-      content: '@';
-      opacity: 0.7;
-    }
-  }
-}
-
-// Legacy class overrides for compatibility
-.chart {
-  height: 24px;
-  width: 56px;
-}
-
-.down {
-  color: @error;
-}
-
-.up {
-  color: @success;
-}
-</style>

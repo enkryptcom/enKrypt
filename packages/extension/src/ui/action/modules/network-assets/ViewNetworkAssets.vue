@@ -1,52 +1,73 @@
 <template>
-  <div>
-    <div class="container">
-      <custom-scrollbar
-        class="network-assets__scroll-area"
-        :settings="scrollSettings({ suppressScrollX: true })"
-      >
-        <div v-if="!!selected" class="network-assets">
+  <div class="h-full">
+    <div class="box-border h-full w-full">
+      <!-- Native scrolling; the view fills the space under the header. -->
+      <div class="relative box-border h-full w-full overflow-y-auto">
+        <div
+          v-if="!!selected"
+          class="box-border h-full w-full py-3 px-2 flex flex-col gap-3"
+        >
           <network-activity-total
             :crypto-amount="cryptoAmount"
             :fiat-amount="fiatAmount"
+            :total-value="totalPortfolioValue"
+            :tokens-count="otherTokensCount"
             :token-price="tokenPrice"
             :price-change-percentage="priceChangePercentage"
             :sparkline="sparkline"
             :symbol="network.currencyName"
             :subnetwork="props.subnetwork"
           />
-
-          <!-- Banners -->
-
-          <network-assets-header v-if="!isLoading && assets.length > 0" />
-          <network-assets-error
-            v-if="isFetchError"
-            :update-assets="updateAssets"
-          />
-          <network-assets-item
-            v-for="(item, index) in assets"
-            :key="index"
-            :token="item"
-            :network="network"
-            @update:tokens="updateAssets"
-            v-bind="$attrs"
-          />
           <div
-            v-show="network.customTokens && assets.length !== 0"
-            class="network-assets__add-token"
+            class="bg-background-alternative rounded-16 w-full flex flex-col py-3"
           >
-            <div class="network-assets__add-token-button">
-              <base-button
-                title="Add custom token"
-                :click="toggleShowAddCustomTokens"
-                :no-background="true"
+            <!-- Filters the list by token name or symbol. -->
+            <div v-if="!isLoading && assets.length > 0" class="px-3 mb-2">
+              <AppSearchbar
+                v-model="searchInput"
+                variant="default"
+                placeholder="Search assets"
               />
+            </div>
+
+            <network-assets-header
+              v-if="!isLoading && filteredAssets.length > 0"
+            />
+            <network-assets-error
+              v-if="isFetchError"
+              :update-assets="updateAssets"
+            />
+            <network-assets-item
+              v-for="item in filteredAssets"
+              :key="`${item.contract ?? ''}-${item.symbol}`"
+              :token="item"
+              :network="network"
+              @update:tokens="updateAssets"
+              v-bind="$attrs"
+            />
+            <p
+              v-if="searchQuery && filteredAssets.length === 0"
+              class="px-4 pt-6 text-center text-text-sm text-text-subtle"
+            >
+              No assets match '{{ searchInput.trim() }}'.
+            </p>
+            <div
+              v-show="network.customTokens && assets.length !== 0"
+              class="flex justify-end px-3"
+            >
+              <div class="w-[156px]">
+                <base-button
+                  title="Add custom token"
+                  :click="toggleShowAddCustomTokens"
+                  :no-background="true"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </custom-scrollbar>
 
-      <network-assets-loading v-if="isLoading" />
+        <network-assets-loading v-if="isLoading" />
+      </div>
 
       <deposit-modal
         v-if="!!props.accountInfo.selectedAccount"
@@ -74,13 +95,12 @@ import NetworkAssetsItem from './components/network-assets-item.vue';
 import NetworkAssetsHeader from './components/network-assets-header.vue';
 import NetworkAssetsLoading from './components/network-assets-loading.vue';
 import NetworkAssetsError from './components/network-assets-error.vue';
-import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
+import AppSearchbar from '@common/components/input/AppSearchbar.vue';
 import { computed, onMounted, type PropType, ref, toRef, watch } from 'vue';
 import type { AssetsType } from '@/types/provider';
 import type { AccountsHeaderData } from '@action/types/account';
 import accountInfoComposable from '@action/composables/account-info';
 import { BaseNetwork } from '@/types/base-network';
-import scrollSettings from '@/libs/utils/scroll-settings';
 import DepositModal from '@action/components/DepositModal.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CustomEvmToken from './components/custom-evm-token.vue';
@@ -111,13 +131,35 @@ const assets = ref<AssetsType[]>([]);
 const isLoading = ref(false);
 const isFetchError = ref(false);
 
+// Search: name or symbol, case-insensitive.
+const searchInput = ref('');
+const searchQuery = computed(() => searchInput.value.trim().toLowerCase());
+const filteredAssets = computed(() =>
+  searchQuery.value
+    ? assets.value.filter(
+        asset =>
+          asset.name.toLowerCase().includes(searchQuery.value) ||
+          asset.symbol.toLowerCase().includes(searchQuery.value),
+      )
+    : assets.value,
+);
+
+// null while the asset list loads, so the total shows a skeleton.
+const assetsForTotal = computed(() => (isLoading.value ? null : assets.value));
+
 const {
   cryptoAmount,
   fiatAmount,
+  totalPortfolioValue,
+  otherTokensCount,
   tokenPrice,
   priceChangePercentage,
   sparkline,
-} = accountInfoComposable(toRef(props, 'network'), toRef(props, 'accountInfo'));
+} = accountInfoComposable(
+  toRef(props, 'network'),
+  toRef(props, 'accountInfo'),
+  assetsForTotal,
+);
 const selected: string = route.params.id as string;
 
 const updateAssets = () => {
@@ -200,61 +242,3 @@ const closeSolanaStakingBanner = () => {
   bannersState.hideNetworkAssetsSolanaStakingBanner();
 };
 </script>
-
-<style lang="less" scoped>
-@import '@action/styles/theme.less';
-@import '@action/styles/custom-scroll.less';
-
-.container {
-  width: 100%;
-  height: 100%;
-  background-color: @white;
-  box-shadow: 0px 0px 3px rgba(0, 0, 0, 0.16);
-  margin: 0;
-  padding-top: 0;
-  box-sizing: border-box;
-
-  .deposit {
-    left: 0;
-  }
-}
-
-.network-assets {
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-
-  &__scroll-area {
-    position: relative;
-    margin: auto;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0 0 16px 0 !important;
-    box-sizing: border-box;
-
-    &.ps--active-y {
-      padding-right: 0;
-    }
-  }
-
-  &__add-token {
-    position: relative;
-    margin: 0px 12px 0px 166px;
-    z-index: 0;
-
-    &-button {
-      width: 156px;
-    }
-  }
-}
-</style>
-
-<style lang="less">
-.network-assets__scroll-area {
-  .ps__rail-y {
-    right: 3px !important;
-    margin: 0 !important;
-  }
-}
-</style>

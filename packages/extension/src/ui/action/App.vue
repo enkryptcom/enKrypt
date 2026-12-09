@@ -46,7 +46,9 @@
           />
         </div>
 
-        <div class="min-h-0 flex-1 bg-background-default pb-[57px]">
+        <div
+          class="min-h-0 flex-1 bg-background-default pb-[57px] overscroll-y-auto px-1"
+        >
           <router-view v-slot="{ Component }" name="view">
             <transition :name="transitionName" mode="out-in">
               <component
