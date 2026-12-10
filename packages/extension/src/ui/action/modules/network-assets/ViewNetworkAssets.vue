@@ -21,6 +21,19 @@
           <div
             class="bg-background-alternative rounded-16 w-full flex flex-col py-3"
           >
+            <!-- All / Crypto / Stocks. Stocks are tokenized stocks on MEW's
+                 list (libs/stocks); everything else is crypto. -->
+            <div
+              v-if="hasStockTabs && !isLoading && assets.length > 0"
+              class="px-3 mb-3"
+            >
+              <AppTabBar
+                v-model="assetCategory"
+                :items="ASSET_CATEGORY_TABS"
+                label="Asset categories"
+              />
+            </div>
+
             <!-- Filters the list by token name or symbol. -->
             <div v-if="!isLoading && assets.length > 0" class="px-3 mb-2">
               <AppSearchbar
@@ -46,10 +59,12 @@
               v-bind="$attrs"
             />
             <p
-              v-if="searchQuery && filteredAssets.length === 0"
+              v-if="
+                !isLoading && assets.length > 0 && filteredAssets.length === 0
+              "
               class="px-4 pt-6 text-center text-text-sm text-text-subtle"
             >
-              No assets match '{{ searchInput.trim() }}'.
+              {{ emptyMessage }}
             </p>
             <div
               v-show="network.customTokens && assets.length !== 0"
@@ -96,6 +111,15 @@ import NetworkAssetsHeader from './components/network-assets-header.vue';
 import NetworkAssetsLoading from './components/network-assets-loading.vue';
 import NetworkAssetsError from './components/network-assets-error.vue';
 import AppSearchbar from '@common/components/input/AppSearchbar.vue';
+import { NetworkNames } from '@enkryptcom/types';
+import AppTabBar from '@common/components/tabs/AppTabBar.vue';
+import type { TabBarItem } from '@common/components/tabs/types';
+import {
+  getStockAddresses,
+  isStockAddress,
+  stockAlias,
+  type StockAddresses,
+} from '@/libs/stocks';
 import { computed, onMounted, type PropType, ref, toRef, watch } from 'vue';
 import type { AssetsType } from '@/types/provider';
 import type { AccountsHeaderData } from '@action/types/account';
@@ -107,7 +131,6 @@ import CustomEvmToken from './components/custom-evm-token.vue';
 import CustomMassaToken from './components/custom-massa-token.vue';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import { ProviderName } from '@/types/provider';
-import NetworkAssetsSolanaStakingBanner from './components/network-assets-solana-staking-banner.vue';
 import BannersState from '@/libs/banners-state';
 
 const showDeposit = ref(false);
@@ -134,15 +157,70 @@ const isFetchError = ref(false);
 // Search: name or symbol, case-insensitive.
 const searchInput = ref('');
 const searchQuery = computed(() => searchInput.value.trim().toLowerCase());
+
+// Category tabs. Stock addresses come from MEW's API; until they load (or if
+// the request fails) every token counts as crypto.
+type AssetCategory = 'all' | 'crypto' | 'stocks';
+const ASSET_CATEGORY_TABS: TabBarItem<AssetCategory>[] = [
+  { id: 'all', label: 'All' },
+  { id: 'crypto', label: 'Crypto' },
+  { id: 'stocks', label: 'Stocks' },
+];
+const assetCategory = ref<AssetCategory>('all');
+
+// Tokenized stocks exist only on these chains; elsewhere the tabs are hidden
+// and the list shows everything.
+const STOCK_NETWORKS: string[] = [
+  NetworkNames.Ethereum,
+  NetworkNames.Binance,
+  NetworkNames.Solana,
+];
+const hasStockTabs = computed(() =>
+  STOCK_NETWORKS.includes(props.network.name),
+);
+watch(hasStockTabs, show => {
+  if (!show) assetCategory.value = 'all';
+});
+
+const stockAddresses = ref<StockAddresses>(new Map());
+getStockAddresses().then(addresses => (stockAddresses.value = addresses));
+
+// Stocks show their company name from MEW's list ("Apple Inc." rather than
+// the token's on-chain name); list rows, search and the detail view use it.
+const displayAssets = computed(() =>
+  assets.value.map(asset => {
+    const alias = stockAlias(stockAddresses.value, asset.contract);
+
+    return alias ? { ...asset, name: alias } : asset;
+  }),
+);
+
+const categoryAssets = computed(() => {
+  if (assetCategory.value === 'all') return displayAssets.value;
+  const wantStocks = assetCategory.value === 'stocks';
+  return displayAssets.value.filter(
+    asset =>
+      isStockAddress(stockAddresses.value, asset.contract) === wantStocks,
+  );
+});
+
 const filteredAssets = computed(() =>
   searchQuery.value
-    ? assets.value.filter(
+    ? categoryAssets.value.filter(
         asset =>
           asset.name.toLowerCase().includes(searchQuery.value) ||
           asset.symbol.toLowerCase().includes(searchQuery.value),
       )
-    : assets.value,
+    : categoryAssets.value,
 );
+
+const emptyMessage = computed(() => {
+  if (searchQuery.value)
+    return `No assets match '${searchInput.value.trim()}'.`;
+  return assetCategory.value === 'stocks'
+    ? 'No stocks on this network yet.'
+    : 'No crypto on this network yet.';
+});
 
 // null while the asset list loads, so the total shows a skeleton.
 const assetsForTotal = computed(() => (isLoading.value ? null : assets.value));

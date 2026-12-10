@@ -2,7 +2,7 @@
   <!-- Network tabs: Assets, Activity, NFTs (EVM with an NFT handler) and
        DApps (networks with a dapp list). Each tab is a route; selecting one
        navigates, and the current route marks the selected tab. -->
-  <nav class="pt-1">
+  <nav class="pt-3">
     <AppTabBar
       :model-value="activeTab"
       :items="tabs"

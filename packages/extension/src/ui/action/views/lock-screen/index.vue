@@ -1,6 +1,6 @@
 <template>
   <div
-    class="fixed inset-0 z-[999] flex h-[600px] gap-3 w-full flex-col items-center justify-center overflow-hidden bg-background-alternative text-text-default"
+    class="fixed inset-0 z-[999] flex min-h-[600px] gap-3 w-full flex-col items-center justify-center overflow-hidden bg-background-alternative text-text-default"
   >
     <div
       v-show="!isUnlocking && !isLocked"

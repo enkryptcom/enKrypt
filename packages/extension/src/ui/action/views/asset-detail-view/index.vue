@@ -1,112 +1,108 @@
 <template>
-  <app-dialog v-model="model" width="360px" is-centered @close:dialog="close">
-    <div class="asset-detail-view__wrap">
-      <!-- Token Header -->
-      <div class="asset-detail-view__header">
-        <div class="asset-detail-view__token-icon">
-          <img :src="token.icon" />
-        </div>
-        <div class="asset-detail-view__token-meta">
-          <h3
-            v-if="token.name.length <= 20"
-            class="asset-detail-view__token-name"
-          >
+  <!-- Token detail, opened from a row on the Assets tab: price + 24h chart,
+       the account's balance and Buy/Send/Swap. A custom token shows a
+       delete warning and a Delete button instead of balance and actions. -->
+  <AppModal v-model="model" :title="token.name" @close="close">
+    <template #header>
+      <div class="flex w-full flex-col items-center gap-2 px-12 pt-6 pb-4">
+        <AppAvatar
+          type="cryptoAsset"
+          size="l"
+          :url="token.icon"
+          :symbol="token.symbol"
+        />
+        <div class="flex w-full min-w-0 flex-col items-center gap-0.5">
+          <h2 class="w-full truncate text-center text-heading-lg">
             {{ token.name }}
-          </h3>
-          <tooltip v-else :text="token.name">
-            <h3 class="asset-detail-view__token-name">
-              {{ `${token.name.slice(0, 17)}...` }}
-            </h3>
-          </tooltip>
-          <span class="asset-detail-view__token-symbol">{{
-            token.symbol
-          }}</span>
+          </h2>
+          <p class="text-text-sm uppercase text-text-subtle">
+            {{ token.symbol }}
+          </p>
         </div>
       </div>
+    </template>
 
-      <!-- Price & Chart Section -->
+    <div class="flex flex-col gap-3 pb-4">
+      <!-- Price and 24h change, with the sparkline when there is one. -->
       <div
-        v-if="token.priceChangePercentage !== 0"
-        class="asset-detail-view__chart-section"
+        v-if="hasChange"
+        class="flex items-center justify-between gap-4 rounded-16 bg-background-default p-4"
       >
-        <v-chart class="asset-detail-view__chart" :option="option" />
-        <div class="asset-detail-view__price-info">
-          <h4 class="asset-detail-view__current-price">
+        <div class="flex min-w-0 flex-col gap-1">
+          <p class="text-text-xs uppercase text-text-subtle">Price</p>
+          <p class="truncate text-heading-base text-text-default">
             {{ $filters.parseCurrency(token.valuef) }}
-          </h4>
-          <div
-            class="asset-detail-view__change-badge"
-            :class="{
-              'is-negative': token.priceChangePercentage < 0,
-              'is-positive': token.priceChangePercentage >= 0,
-            }"
+          </p>
+          <p
+            class="flex items-center gap-1 text-label-sm"
+            :class="isUp ? 'text-text-success' : 'text-text-error'"
           >
-            <sparkline-up v-if="token.priceChangePercentage >= 0" />
-            <sparkline-down v-if="token.priceChangePercentage < 0" />
-            <span>{{ Math.abs(token.priceChangePercentage).toFixed(2) }}%</span>
-          </div>
-          <span class="asset-detail-view__timeframe">24h</span>
-        </div>
-      </div>
-
-      <!-- Balance Card -->
-      <div class="asset-detail-view__balance-card" v-if="!isCustomToken">
-        <div class="asset-detail-view__balance-header">
-          <span class="asset-detail-view__balance-label">Your Balance</span>
-        </div>
-        <div class="asset-detail-view__balance-amount">
-          <span class="asset-detail-view__balance-value">{{
-            token.balancef
-          }}</span>
-          <span class="asset-detail-view__balance-symbol">{{
-            token.symbol
-          }}</span>
-        </div>
-        <p class="asset-detail-view__balance-usd">
-          ≈ {{ $filters.parseCurrency(token.balanceUSDf) }}
-        </p>
-      </div>
-
-      <!-- Actions -->
-      <asset-detail-action
-        @open:buy-action="openBuySell"
-        :token="token"
-        v-if="!isCustomToken"
-      />
-
-      <!-- Custom Token Delete -->
-      <div class="asset-detail-view__custom-action" v-if="isCustomToken">
-        <div class="asset-detail-view__custom-warning">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+            <AppIcon
+              :name="isUp ? 'arrow-trending-up' : 'arrow-trending-down'"
+              size="xxs"
             />
-          </svg>
-          <span>Deleting removes this token for the entire network.</span>
+            {{ isUp ? '+' : '' }}{{ token.priceChangePercentage.toFixed(2) }}%
+            <span class="text-text-subtle">24h</span>
+          </p>
         </div>
-        <base-button title="Delete Token" :red="true" :click="removeToken" />
+        <div v-if="token.sparkline !== ''" class="h-16 w-[120px] shrink-0">
+          <v-chart :option="chartOption" />
+        </div>
       </div>
+
+      <template v-if="!isCustomToken">
+        <!-- The account's balance of this token. -->
+        <div class="flex flex-col gap-1 rounded-16 bg-background-default p-4">
+          <p class="text-text-xs uppercase text-text-subtle">Your balance</p>
+          <p class="truncate text-heading-2xl text-text-default">
+            {{ token.balancef }}
+            <span class="text-heading-base text-text-subtle">{{
+              token.symbol
+            }}</span>
+          </p>
+          <p class="text-text-sm text-text-subtle">
+            ≈ {{ $filters.parseCurrency(token.balanceUSDf) }}
+          </p>
+        </div>
+
+        <asset-detail-action :token="token" @open:buy-action="openBuySell" />
+      </template>
+
+      <AppBanner
+        v-else
+        type="warning"
+        surface="alternative"
+        description="Deleting removes this token for the entire network."
+      />
     </div>
-  </app-dialog>
+
+    <template v-if="isCustomToken" #footer>
+      <AppBtn
+        type="primary"
+        tone="danger"
+        surface="alternative"
+        class="w-full"
+        @click="removeToken()"
+      >
+        Delete token
+      </AppBtn>
+    </template>
+  </AppModal>
 </template>
 
 <script setup lang="ts">
-import { PropType, ref } from 'vue';
-import BaseButton from '@action/components/base-button/index.vue';
-import SparklineUp from '@action/icons/asset/sparkline-up.vue';
-import SparklineDown from '@action/icons/asset/sparkline-down.vue';
+import { PropType, computed } from 'vue';
 import { AssetsType } from '@/types/provider';
-import Tooltip from '@/ui/action/components/tooltip/index.vue';
 import { use } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 import { LineChart } from 'echarts/charts';
-import { TooltipComponent, GridComponent } from 'echarts/components';
+import { GridComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
-import AppDialog from '@action/components/app-dialog/index.vue';
+import AppModal from '@common/components/modal/AppModal.vue';
+import AppAvatar from '@common/components/avatar/AppAvatar.vue';
+import AppBanner from '@common/components/banner/AppBanner.vue';
+import AppBtn from '@common/components/buttons/AppBtn.vue';
+import AppIcon from '@common/components/icon/AppIcon.vue';
 import AssetDetailAction from './components/asset-detail-action.vue';
 
 const props = defineProps({
@@ -123,51 +119,42 @@ const props = defineProps({
     default: () => {},
   },
 });
-use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
-const option = ref({
-  width: 140,
-  height: 80,
-  color: [props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444'],
-  grid: { show: false, left: 0, top: 5, right: 0, bottom: 5 },
-  xAxis: [
-    {
-      show: false,
-      type: 'category',
-      showGrid: false,
-      boundaryGap: false,
-      splitLine: {
-        show: false,
+
+use([SVGRenderer, LineChart, GridComponent]);
+
+const hasChange = computed(() => props.token.priceChangePercentage !== 0);
+const isUp = computed(() => props.token.priceChangePercentage >= 0);
+
+// ECharts needs real colours: read the success / error text tokens so the
+// line matches the change label (and the theme).
+const tokenColor = (name: string, fallback: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim() ||
+  fallback;
+
+const chartOption = computed(() => {
+  const color = isUp.value
+    ? tokenColor('--text-success', '#16a34a')
+    : tokenColor('--text-error', '#dc2626');
+  return {
+    width: 120,
+    height: 64,
+    color: [color],
+    grid: { show: false, left: 0, top: 4, right: 0, bottom: 4 },
+    xAxis: [{ show: false, type: 'category', boundaryGap: false }],
+    yAxis: [{ show: false, type: 'value', min: 'dataMin', max: 'dataMax' }],
+    series: [
+      {
+        type: 'line',
+        smooth: true,
+        lineStyle: { width: 2, cap: 'round' },
+        areaStyle: { opacity: 0.12, color },
+        showSymbol: false,
+        emphasis: { focus: 'none' },
+        data:
+          props.token.sparkline !== '' ? JSON.parse(props.token.sparkline) : [],
       },
-    },
-  ],
-  yAxis: [
-    {
-      show: false,
-      type: 'value',
-      splitLine: {
-        show: false,
-      },
-    },
-  ],
-  series: [
-    {
-      type: 'line',
-      smooth: true,
-      lineStyle: {
-        width: 2.5,
-      },
-      areaStyle: {
-        opacity: 0.15,
-        color: props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444',
-      },
-      showSymbol: false,
-      emphasis: {
-        focus: 'none',
-      },
-      data:
-        props.token.sparkline !== '' ? JSON.parse(props.token.sparkline) : [],
-    },
-  ],
+    ],
+  };
 });
 
 const emit = defineEmits<{
@@ -175,231 +162,15 @@ const emit = defineEmits<{
   (e: 'open:buy-action', token: AssetsType): void;
 }>();
 
+const model = defineModel<boolean>({ default: false });
+
 const openBuySell = () => {
   emit('open:buy-action', props.token);
+  model.value = false;
   emit('close:popup');
 };
 
 const close = () => {
   emit('close:popup');
 };
-const model = defineModel<boolean>();
 </script>
-
-<style lang="less">
-@import '@action/styles/theme.less';
-
-.asset-detail-view {
-  &__wrap {
-    padding: 20px;
-  }
-
-  // Token Header
-  &__header {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 20px;
-  }
-
-  &__token-icon {
-    width: 52px;
-    height: 52px;
-    flex-shrink: 0;
-
-    img {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      object-fit: contain;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-      background: @white;
-    }
-  }
-
-  &__token-meta {
-    flex: 1;
-    min-width: 0;
-  }
-
-  &__token-name {
-    font-size: 18px;
-    font-weight: 700;
-    color: @primaryLabel;
-    margin: 0 0 2px 0;
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  &__token-symbol {
-    font-size: 13px;
-    font-weight: 500;
-    color: @secondaryLabel;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  // Chart Section
-  &__chart-section {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 16px;
-    background: linear-gradient(
-      135deg,
-      rgba(117, 89, 209, 0.04) 0%,
-      rgba(117, 89, 209, 0.02) 100%
-    );
-    border-radius: 12px;
-    margin-bottom: 16px;
-  }
-
-  &__chart {
-    width: 140px;
-    height: 80px;
-    flex-shrink: 0;
-  }
-
-  &__price-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-  }
-
-  &__current-price {
-    font-size: 20px;
-    font-weight: 700;
-    color: @primaryLabel;
-    margin: 0;
-    line-height: 1.2;
-  }
-
-  &__change-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-
-    svg {
-      width: 12px;
-      height: 12px;
-    }
-
-    &.is-positive {
-      background: rgba(34, 197, 94, 0.12);
-      color: #16a34a;
-    }
-
-    &.is-negative {
-      background: rgba(239, 68, 68, 0.12);
-      color: #dc2626;
-    }
-  }
-
-  &__timeframe {
-    font-size: 11px;
-    font-weight: 500;
-    color: @tertiaryLabel;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  // Balance Card
-  &__balance-card {
-    background: @lightBg;
-    border: 1px solid @gray01;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
-  }
-
-  &__balance-header {
-    margin-bottom: 8px;
-  }
-
-  &__balance-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: @secondaryLabel;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  &__balance-amount {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-
-  &__balance-value {
-    font-size: 28px;
-    font-weight: 700;
-    color: @primaryLabel;
-    line-height: 1.2;
-  }
-
-  &__balance-symbol {
-    font-size: 16px;
-    font-weight: 600;
-    color: @secondaryLabel;
-    text-transform: uppercase;
-  }
-
-  &__balance-usd {
-    font-size: 15px;
-    font-weight: 500;
-    color: @tertiaryLabel;
-    margin: 0;
-  }
-
-  // Custom Token Action
-  &__custom-action {
-    margin-top: 8px;
-  }
-
-  &__custom-warning {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 12px;
-    background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.15);
-    border-radius: 10px;
-    margin-bottom: 16px;
-
-    svg {
-      flex-shrink: 0;
-      color: #d97706;
-      margin-top: 1px;
-    }
-
-    span {
-      font-size: 13px;
-      color: @secondaryLabel;
-      line-height: 1.4;
-    }
-  }
-}
-
-// Legacy compatibility
-.chart-large {
-  height: 80px;
-  width: 140px;
-}
-
-.down {
-  color: @error;
-}
-
-.up {
-  color: @success;
-}
-</style>
