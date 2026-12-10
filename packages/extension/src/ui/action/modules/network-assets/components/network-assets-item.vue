@@ -6,7 +6,7 @@
     <AppCell
       inset="px-2"
       :title="token.name"
-      :description="`${token.balancef} ${token.symbol}`"
+      :description="`${token.balancef} ${token.symbol.toUpperCase()}`"
       @click="toggleDetail"
     >
       <template #avatar="{ size }">
@@ -14,7 +14,7 @@
           type="cryptoAsset"
           :size="size"
           :url="token.icon"
-          :symbol="token.symbol"
+          :symbol="token.symbol.toUpperCase()"
         />
       </template>
 

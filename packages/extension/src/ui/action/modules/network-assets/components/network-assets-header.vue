@@ -5,7 +5,7 @@
   <div
     class="flex items-end justify-between px-4 pt-2.5 pb-0.5 text-text-xs uppercase text-text-subtle"
   >
-    <p class="min-w-0 flex-1 pl-[52px]">Token</p>
+    <p class="min-w-0 flex-1 pl-[52px]">Name</p>
     <p class="shrink-0 text-right">Value</p>
   </div>
 </template>

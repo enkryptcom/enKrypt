@@ -9,14 +9,14 @@
           type="cryptoAsset"
           size="l"
           :url="token.icon"
-          :symbol="token.symbol"
+          :symbol="token.symbol.toUpperCase()"
         />
         <div class="flex w-full min-w-0 flex-col items-center gap-0.5">
           <h2 class="w-full truncate text-center text-heading-lg">
             {{ token.name }}
           </h2>
           <p class="text-text-sm uppercase text-text-subtle">
-            {{ token.symbol }}
+            {{ token.symbol.toUpperCase() }}
           </p>
         </div>
       </div>
@@ -57,7 +57,7 @@
           <p class="truncate text-heading-2xl text-text-default">
             {{ token.balancef }}
             <span class="text-heading-base text-text-subtle">{{
-              token.symbol
+              token.symbol.toUpperCase()
             }}</span>
           </p>
           <p class="text-text-sm text-text-subtle">

@@ -34,13 +34,45 @@
               />
             </div>
 
-            <!-- Filters the list by token name or symbol. -->
-            <div v-if="!isLoading && assets.length > 0" class="px-3 mb-2">
+            <!-- Search by token name or symbol, with the assets menu beside
+                 it (Add custom token, on networks that allow custom tokens). -->
+            <div
+              v-if="!isLoading && assets.length > 0"
+              class="flex items-center gap-2 px-3 mb-2"
+            >
               <AppSearchbar
                 v-model="searchInput"
                 variant="default"
                 placeholder="Search assets"
+                class="min-w-0 flex-1"
               />
+              <AppDropdown
+                v-if="network.customTokens"
+                size="s"
+                menu-align="end"
+                menu-role="menu"
+              >
+                <template #trigger="{ props: triggerProps }">
+                  <AppBtnIcon
+                    v-bind="triggerProps"
+                    icon="ellipsis-vertical"
+                    label="Assets menu"
+                    class="shrink-0"
+                  />
+                </template>
+
+                <AppCell
+                  size="small"
+                  inset="px-2"
+                  role="menuitem"
+                  title="Add custom token"
+                  @click="toggleShowAddCustomTokens"
+                >
+                  <template #prefix>
+                    <AppIcon name="plus" size="s" class="text-icon-default" />
+                  </template>
+                </AppCell>
+              </AppDropdown>
             </div>
 
             <network-assets-header
@@ -66,22 +98,21 @@
             >
               {{ emptyMessage }}
             </p>
-            <div
-              v-show="network.customTokens && assets.length !== 0"
-              class="flex justify-end px-3"
-            >
-              <div class="w-[156px]">
-                <base-button
-                  title="Add custom token"
-                  :click="toggleShowAddCustomTokens"
-                  :no-background="true"
-                />
-              </div>
+            <div v-if="isLoading" class="flex flex-col px-2" aria-busy="true">
+              <AppCell
+                v-for="item in 4"
+                :key="`asset-skeleton-${item}`"
+                loading
+                inset="px-2"
+                title="Asset name"
+                description="Token balance"
+              >
+                <template #avatar />
+                <template #accessory />
+              </AppCell>
             </div>
           </div>
         </div>
-
-        <network-assets-loading v-if="isLoading" />
       </div>
 
       <deposit-modal
@@ -108,7 +139,6 @@ import { useRoute } from 'vue-router';
 import NetworkActivityTotal from '@action/views/network-activity/components/network-activity-total.vue';
 import NetworkAssetsItem from './components/network-assets-item.vue';
 import NetworkAssetsHeader from './components/network-assets-header.vue';
-import NetworkAssetsLoading from './components/network-assets-loading.vue';
 import NetworkAssetsError from './components/network-assets-error.vue';
 import AppSearchbar from '@common/components/input/AppSearchbar.vue';
 import { NetworkNames } from '@enkryptcom/types';
@@ -126,7 +156,10 @@ import type { AccountsHeaderData } from '@action/types/account';
 import accountInfoComposable from '@action/composables/account-info';
 import { BaseNetwork } from '@/types/base-network';
 import DepositModal from '@action/components/DepositModal.vue';
-import BaseButton from '@action/components/base-button/index.vue';
+import AppDropdown from '@common/components/dropdown/AppDropdown.vue';
+import AppBtnIcon from '@common/components/buttons/AppBtnIcon.vue';
+import AppCell from '@common/components/cell/AppCell.vue';
+import AppIcon from '@common/components/icon/AppIcon.vue';
 import CustomEvmToken from './components/custom-evm-token.vue';
 import CustomMassaToken from './components/custom-massa-token.vue';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
