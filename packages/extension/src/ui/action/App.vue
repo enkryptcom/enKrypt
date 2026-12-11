@@ -483,11 +483,9 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   }
 };
 /** Deposit / Buy / Send / Swap, on the Assets and Activity tabs only. */
-const showActions = computed(
-  () =>
-    showNetworkMenu.value &&
-    ['assets', 'activity'].includes(route.name as string),
-);
+// The actions bar (Deposit / Buy / Send / Swap) shows on every network tab:
+// Assets, Activity, NFTs and DApps.
+const showActions = computed(() => showNetworkMenu.value);
 const showNetworkMenu = computed(() => {
   const selected = route.params.id as string;
   return (

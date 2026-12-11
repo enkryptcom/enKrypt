@@ -6,12 +6,15 @@
       <network-activity-total
         :crypto-amount="cryptoAmount"
         :total-value="totalPortfolioValue"
+        :change24h="portfolioChange24h"
         :tokens-count="otherTokensCount"
         :token-price="tokenPrice"
         :price-change-percentage="priceChangePercentage"
         :sparkline="sparkline"
         :symbol="props.network.currencyName"
         :subnetwork="props.subnetwork"
+        :network="props.network"
+        :address="props.accountInfo.selectedAccount?.address ?? ''"
         v-bind="$attrs"
       />
       <div
@@ -100,6 +103,7 @@ const { assetsForTotal } = useNetworkAssets(
 const {
   cryptoAmount,
   totalPortfolioValue,
+  portfolioChange24h,
   otherTokensCount,
   tokenPrice,
   priceChangePercentage,

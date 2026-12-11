@@ -1,9 +1,9 @@
 import cacheFetch from '@/libs/cache-fetch';
+import { MEW_API_URL } from '@/configs/constants';
 
 // MEW web app's API: the same list MEW uses to tell tokenized stocks (Ondo
 // Global Markets) from crypto (MyEtherWallet src/stores/stocksStore.ts).
-const STOCKS_ADDRESSES_URL =
-  'https://mew-api-prod.ethvm.dev/v1/web/stocks/addresses';
+const STOCKS_ADDRESSES_URL = `${MEW_API_URL}/v1/web/stocks/addresses`;
 const CACHE_TTL = 1000 * 60 * 60 * 6;
 
 interface StocksAddressesResponseItem {

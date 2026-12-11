@@ -4,7 +4,7 @@
        sparkline on the right. MEW styles: design
        tokens, AppSkeleton while loading, AppBanner on error, and the price
        change as a trending icon + success / error text (AppAssetInfoHeader). -->
-  <div class="bg-background-alternative rounded-16 w-full">
+  <div class="bg-background-alternative rounded-16 w-full min-h-[160px]">
     <div
       v-if="isBalanceLoading && !assumedError"
       class="flex flex-col gap-2 px-4 py-4"
@@ -21,59 +21,79 @@
       />
     </div>
 
-    <div v-else class="flex items-center justify-between gap-4 px-4 py-4">
-      <div class="flex min-w-0 flex-col gap-1">
-        <p class="truncate text-heading-3xl text-text-default">
-          {{ $filters.parseCurrency(totalValue) }}
-        </p>
-        <p class="truncate text-text-base text-text-subtle">
-          <span v-if="subnetwork !== ''">Chain {{ subnetwork }} &middot;</span>
-          {{ cryptoAmount }} {{ symbol }}
-        </p>
-        <p v-if="tokensCount > 0" class="text-text-base text-text-subtle">
-          +{{ tokensCount }} {{ tokensCount === 1 ? 'token' : 'tokens' }}
-        </p>
-      </div>
+    <div v-else class="flex items-center justify-between gap-4 px-4 pt-4 pb-2">
+      <div class="flex w-full flex-row justify-between gap-1 align-center">
+        <div>
+          <p class="truncate text-heading-3xl text-text-default leading-snug">
+            {{ $filters.parseCurrency(totalValue) }}
+          </p>
+          <!-- Change Today -->
+          <div class="flex items-center justify-between">
+            <p
+              v-if="change24h"
+              class="flex items-center gap-1 text-label-sm"
+              :class="changeUp ? 'text-text-success' : 'text-text-error'"
+            >
+              {{ changeUp ? '+' : '-'
+              }}{{ $filters.parseCurrency(Math.abs(change24h.fiat)) }} ({{
+                changeUp ? '+' : '-'
+              }}{{ Math.abs(change24h.percent).toFixed(2) }}%)
+              <span class="text-text-default text-label-sm">today</span>
+            </p>
+          </div>
+        </div>
 
-      <div
-        v-if="tokenPrice !== '0.00'"
-        class="flex min-w-[110px] shrink-0 flex-col items-end gap-1"
-      >
-        <p class="text-overline font-bold text-text-subtle">Price</p>
-        <p class="text-heading-base text-text-default">
-          {{ $filters.parseCurrency(tokenPrice) }}
-        </p>
-        <p
-          v-if="priceChangePercentage !== 0"
-          class="flex items-center gap-1 text-label-sm"
-          :class="isUp ? 'text-text-success' : 'text-text-error'"
-        >
-          <AppIcon
-            :name="isUp ? 'arrow-trending-up' : 'arrow-trending-down'"
-            size="xxs"
-          />
-          {{ isUp ? '+' : '' }}{{ priceChangePercentage.toFixed(2) }}%
-        </p>
-        <div v-if="sparkline !== ''" class="mt-0.5 h-8 w-[90px]">
-          <v-chart :option="chartOption" />
+        <div class="ml-auto text-right flex flex-col justify-center">
+          <p class="truncate text-text-base text-text-subtle leading-normal">
+            <span v-if="subnetwork !== ''"
+              >Chain {{ subnetwork }} &middot;</span
+            >
+            {{ cryptoAmount }} {{ symbol }}
+          </p>
+          <p v-if="tokensCount > 0" class="text-text-base text-text-subtle">
+            +{{ tokensCount }} {{ tokensCount === 1 ? 'token' : 'tokens' }}
+          </p>
         </div>
       </div>
+    </div>
+
+    <!-- 7-day balance history (MEW legacy back-projection endpoint). -->
+    <div
+      v-if="historySupported && !isBalanceLoading && !assumedError"
+      class="flex flex-col gap-2"
+    >
+      <AppSkeleton v-if="isHistoryLoading" class="h-20 w-full" />
+      <div v-else-if="history.length > 1" class="h-20 w-full p-1">
+        <v-chart :option="historyChartOption" autoresize />
+      </div>
+      <p v-else class="text-text-base text-text-subtle">
+        No balance history yet.
+      </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref, watchEffect, computed } from 'vue';
-import { use } from 'echarts/core';
+import {
+  onBeforeMount,
+  ref,
+  watchEffect,
+  computed,
+  toRef,
+  type PropType,
+} from 'vue';
+import { use, color as echartsColor } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 import { LineChart } from 'echarts/charts';
-import { GridComponent } from 'echarts/components';
+import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import AppBanner from '@common/components/banner/AppBanner.vue';
-import AppIcon from '@common/components/icon/AppIcon.vue';
 import AppSkeleton from '@common/components/skeleton/AppSkeleton.vue';
+import { BaseNetwork } from '@/types/base-network';
+import useBalanceHistory from '@action/composables/balance-history';
+import { parseCurrency } from '@action/utils/filters';
 
-use([SVGRenderer, LineChart, GridComponent]);
+use([SVGRenderer, LineChart, GridComponent, TooltipComponent]);
 
 const props = defineProps({
   cryptoAmount: {
@@ -110,6 +130,21 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // Portfolio change over the last 24h (account-info portfolioChange24h);
+  // null while the total loads.
+  change24h: {
+    type: Object as PropType<{ fiat: number; percent: number } | null>,
+    default: null,
+  },
+  // Network and account address for the balance history chart.
+  network: {
+    type: Object as PropType<BaseNetwork>,
+    default: () => ({}),
+  },
+  address: {
+    type: String,
+    default: '',
+  },
 });
 
 let timer: NodeJS.Timeout | null = null;
@@ -118,7 +153,6 @@ const assumedError = ref(false);
 const isBalanceLoading = computed(
   () => props.cryptoAmount == '~' || props.totalValue == '~',
 );
-const isUp = computed(() => props.priceChangePercentage >= 0);
 
 // ECharts needs real colours: read the success / error text tokens so the
 // line matches the change label (and the theme).
@@ -126,25 +160,59 @@ const tokenColor = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() ||
   fallback;
 
-const chartOption = computed(() => {
-  const color = isUp.value
-    ? tokenColor('--text-success', '#16a34a')
-    : tokenColor('--text-error', '#dc2626');
+const {
+  history,
+  isLoading: isHistoryLoading,
+  isSupported: historySupported,
+} = useBalanceHistory(toRef(props, 'network'), toRef(props, 'address'));
+
+const changeUp = computed(() => (props.change24h?.fiat ?? 0) >= 0);
+
+const historyChartOption = computed(() => {
+  const color = tokenColor('--text-brand', '#005ae5');
   return {
-    width: 90,
-    height: 32,
     color: [color],
-    grid: { show: false, left: 0, top: 0, right: 0, bottom: 0 },
-    xAxis: [{ show: false, type: 'category', boundaryGap: false }],
+    grid: { show: false, left: 0, top: 4, right: 0, bottom: 0 },
+    tooltip: {
+      trigger: 'axis',
+      confine: true,
+      axisPointer: { type: 'line', lineStyle: { type: 'dashed' } },
+      formatter: (params: { value: [number, number] }[]) => {
+        const [timestamp, value] = params[0].value;
+        const date = new Date(timestamp).toLocaleString('en-US', {
+          day: 'numeric',
+          month: 'short',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+        return `${date}<br/><b>${parseCurrency(value)}</b>`;
+      },
+    },
+    xAxis: [{ show: false, type: 'time', boundaryGap: false }],
     yAxis: [{ show: false, type: 'value', min: 'dataMin', max: 'dataMax' }],
     series: [
       {
         type: 'line',
         smooth: true,
         lineStyle: { width: 1.5, cap: 'round' },
-        areaStyle: { opacity: 0.12, color },
+        // Fade from the line colour to transparent, like MEW's history chart.
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: echartsColor.modifyAlpha(color, 0.2) },
+              { offset: 0.3, color: echartsColor.modifyAlpha(color, 0.15) },
+              { offset: 0.5, color: echartsColor.modifyAlpha(color, 0.05) },
+              { offset: 1, color: echartsColor.modifyAlpha(color, 0) },
+            ],
+          },
+        },
         showSymbol: false,
-        data: props.sparkline !== '' ? JSON.parse(props.sparkline) : [],
+        data: history.value.map(p => [p.timestamp, p.value]),
       },
     ],
   };

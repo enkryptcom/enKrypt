@@ -10,12 +10,15 @@
           <network-activity-total
             :crypto-amount="cryptoAmount"
             :total-value="totalPortfolioValue"
+            :change24h="portfolioChange24h"
             :tokens-count="otherTokensCount"
             :token-price="tokenPrice"
             :price-change-percentage="priceChangePercentage"
             :sparkline="sparkline"
             :symbol="network.currencyName"
             :subnetwork="props.subnetwork"
+            :network="props.network"
+            :address="props.accountInfo.selectedAccount?.address ?? ''"
           />
           <div
             class="bg-background-alternative rounded-16 w-full flex flex-col py-3"
@@ -261,6 +264,7 @@ const emptyMessage = computed(() => {
 const {
   cryptoAmount,
   totalPortfolioValue,
+  portfolioChange24h,
   otherTokensCount,
   tokenPrice,
   priceChangePercentage,
@@ -316,10 +320,5 @@ const addCustomAsset = (asset: AssetsType) => {
     // refetches assets to update the custom token
     updateAssets();
   }
-};
-
-const closeSolanaStakingBanner = () => {
-  isSolanaStakingBanner.value = false;
-  bannersState.hideNetworkAssetsSolanaStakingBanner();
 };
 </script>
