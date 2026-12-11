@@ -1,6 +1,7 @@
 <template>
-  <!-- Balance header for the Assets and Activity tabs: balance + fiat on the
-       left, price, 24h change and sparkline on the right. MEW styles: design
+  <!-- Balance header for the Assets and Activity tabs: total portfolio value,
+       native balance and other-token count on the left; price, 24h change and
+       sparkline on the right. MEW styles: design
        tokens, AppSkeleton while loading, AppBanner on error, and the price
        change as a trending icon + success / error text (AppAssetInfoHeader). -->
   <div class="bg-background-alternative rounded-16 w-full">
@@ -21,13 +22,7 @@
     </div>
 
     <div v-else class="flex items-center justify-between gap-4 px-4 py-4">
-      <!-- With totalValue: total portfolio as the heading, the native balance
-           and the number of other tokens under it. Without it (Activity
-           tab): the native balance as the heading and its fiat value. -->
-      <div v-if="hasTotal" class="flex min-w-0 flex-col gap-1">
-        <!-- <p class="text-overline font-bold uppercase text-text-subtle">
-          Total portfolio
-        </p> -->
+      <div class="flex min-w-0 flex-col gap-1">
         <p class="truncate text-heading-3xl text-text-default">
           {{ $filters.parseCurrency(totalValue) }}
         </p>
@@ -39,22 +34,12 @@
           +{{ tokensCount }} {{ tokensCount === 1 ? 'token' : 'tokens' }}
         </p>
       </div>
-      <div v-else class="flex min-w-0 flex-col gap-1">
-        <p class="truncate text-heading-3xl text-text-default">
-          {{ cryptoAmount }}
-          <span class="text-heading-lg text-text-subtle">{{ symbol }}</span>
-        </p>
-        <p class="text-text-base text-text-subtle">
-          <span v-if="subnetwork !== ''">Chain {{ subnetwork }} &middot;</span>
-          {{ $filters.parseCurrency(fiatAmount) }}
-        </p>
-      </div>
 
       <div
         v-if="tokenPrice !== '0.00'"
         class="flex min-w-[110px] shrink-0 flex-col items-end gap-1"
       >
-        <p class="text-overline font-bold uppercase text-text-subtle">Price</p>
+        <p class="text-overline font-bold text-text-subtle">Price</p>
         <p class="text-heading-base text-text-default">
           {{ $filters.parseCurrency(tokenPrice) }}
         </p>
@@ -95,14 +80,10 @@ const props = defineProps({
     type: String,
     default: '0',
   },
-  fiatAmount: {
-    type: String,
-    default: '0',
-  },
-  // Total portfolio value in USD; '' hides the portfolio layout, '~' loads.
+  // Total portfolio value in USD (native + tokens); '~' while loading.
   totalValue: {
     type: String,
-    default: '',
+    default: '0',
   },
   // Tokens held besides the native coin.
   tokensCount: {
@@ -134,7 +115,6 @@ const props = defineProps({
 let timer: NodeJS.Timeout | null = null;
 const assumedError = ref(false);
 
-const hasTotal = computed(() => props.totalValue !== '');
 const isBalanceLoading = computed(
   () => props.cryptoAmount == '~' || props.totalValue == '~',
 );

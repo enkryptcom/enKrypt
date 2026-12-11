@@ -1,48 +1,41 @@
 <template>
-  <div class="container">
-    <custom-scrollbar
-      class="network-activity__scroll-area"
-      :settings="scrollSettings({ suppressScrollX: true })"
-    >
-      <div class="network-activity">
-        <network-activity-total
-          :crypto-amount="cryptoAmount"
-          :fiat-amount="fiatAmount"
-          :token-price="tokenPrice"
-          :price-change-percentage="priceChangePercentage"
-          :sparkline="sparkline"
-          :symbol="props.network.currencyName"
-          v-bind="$attrs"
-        />
-        <div v-if="activities.length">
-          <network-activity-transaction
-            v-for="(item, index) in activities"
-            :key="index + `${forceUpdateVal}`"
-            :activity="item"
-            :network="network"
-          />
-        </div>
-        <!-- <div class="network-activity__header">July</div>
-
+  <div class="h-full w-full overflow-y-auto bg-background-default">
+    <div class="flex min-h-full flex-col gap-3 px-2 py-3 pb-20">
+      <!-- Same balance card as the Assets tab: total portfolio value, the
+           native balance and the number of other tokens. -->
+      <network-activity-total
+        :crypto-amount="cryptoAmount"
+        :total-value="totalPortfolioValue"
+        :tokens-count="otherTokensCount"
+        :token-price="tokenPrice"
+        :price-change-percentage="priceChangePercentage"
+        :sparkline="sparkline"
+        :symbol="props.network.currencyName"
+        :subnetwork="props.subnetwork"
+        v-bind="$attrs"
+      />
+      <div
+        v-if="activities.length"
+        class="bg-background-alternative rounded-16 w-full flex flex-col py-3 px-2"
+      >
         <network-activity-transaction
-          v-for="(item, index) in transactionsTwo"
-          :key="index"
-          :transaction="item"
-        /> -->
+          v-for="(item, index) in activities"
+          :key="index + `${forceUpdateVal}`"
+          :activity="item"
+          :network="network"
+        />
       </div>
-    </custom-scrollbar>
-
-    <network-activity-loading
-      v-if="activities.length === 0"
-      :is-empty="isNoActivity"
-    />
+      <network-activity-loading
+        v-if="activities.length === 0"
+        :is-empty="isNoActivity"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import NetworkActivityTotal from './components/network-activity-total.vue';
 import NetworkActivityTransaction from './components/network-activity-transaction.vue';
-import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import {
   computed,
   onMounted,
@@ -55,8 +48,8 @@ import {
 } from 'vue';
 import { AccountsHeaderData } from '../../types/account';
 import accountInfoComposable from '@action/composables/account-info';
+import useNetworkAssets from '@action/composables/network-assets';
 import { BaseNetwork } from '@/types/base-network';
-import scrollSettings from '@/libs/utils/scroll-settings';
 
 import {
   Activity,
@@ -91,15 +84,31 @@ const props = defineProps({
     type: Object as PropType<AccountsHeaderData>,
     default: () => ({}),
   },
+  subnetwork: {
+    type: String,
+    default: '',
+  },
 });
+
+// The token list is only needed for the balance card's total.
+const { assetsForTotal } = useNetworkAssets(
+  toRef(props, 'network'),
+  toRef(props, 'accountInfo'),
+  toRef(props, 'subnetwork'),
+);
 
 const {
   cryptoAmount,
-  fiatAmount,
+  totalPortfolioValue,
+  otherTokensCount,
   tokenPrice,
   priceChangePercentage,
   sparkline,
-} = accountInfoComposable(toRef(props, 'network'), toRef(props, 'accountInfo'));
+} = accountInfoComposable(
+  toRef(props, 'network'),
+  toRef(props, 'accountInfo'),
+  assetsForTotal,
+);
 
 const forceUpdateVal = ref(0);
 const isNoActivity = ref(false);
@@ -328,89 +337,3 @@ onUnmounted(() => {
   activityCheckTimers.length = 0;
 });
 </script>
-
-<style lang="less" scoped>
-@import '@action/styles/theme.less';
-@import '@action/styles/custom-scroll.less';
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.container {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 50%, @white 100%);
-  box-shadow: none;
-  margin: 0;
-  padding-top: 0;
-  box-sizing: border-box;
-  position: relative;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 180px;
-    background: linear-gradient(
-      180deg,
-      rgba(98, 126, 234, 0.06) 0%,
-      rgba(138, 100, 220, 0.04) 50%,
-      transparent 100%
-    );
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  .deposit {
-    left: 0;
-  }
-}
-
-.network-activity {
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  position: relative;
-  z-index: 1;
-  animation: fadeInUp 0.3s ease-out;
-
-  &__scroll-area {
-    position: relative;
-    margin: auto;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0 0 16px 0 !important;
-    box-sizing: border-box;
-    .ps__rail-y {
-      right: 3px !important;
-      margin: 0 !important;
-    }
-    &.ps--active-y {
-      padding-right: 0;
-    }
-  }
-
-  &__header {
-    padding: 16px 24px 8px 24px;
-    font-style: normal;
-    font-weight: 600;
-    font-size: 13px;
-    line-height: 18px;
-    color: @tertiaryLabel;
-    margin: 0;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-}
-</style>

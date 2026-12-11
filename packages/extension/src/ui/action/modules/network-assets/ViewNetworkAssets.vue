@@ -9,7 +9,6 @@
         >
           <network-activity-total
             :crypto-amount="cryptoAmount"
-            :fiat-amount="fiatAmount"
             :total-value="totalPortfolioValue"
             :tokens-count="otherTokensCount"
             :token-price="tokenPrice"
@@ -136,7 +135,7 @@
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
-import NetworkActivityTotal from '@action/views/network-activity/components/network-activity-total.vue';
+import NetworkActivityTotal from '@action/modules/network-activity/components/network-activity-total.vue';
 import NetworkAssetsItem from './components/network-assets-item.vue';
 import NetworkAssetsHeader from './components/network-assets-header.vue';
 import NetworkAssetsError from './components/network-assets-error.vue';
@@ -154,6 +153,7 @@ import { computed, onMounted, type PropType, ref, toRef, watch } from 'vue';
 import type { AssetsType } from '@/types/provider';
 import type { AccountsHeaderData } from '@action/types/account';
 import accountInfoComposable from '@action/composables/account-info';
+import useNetworkAssets from '@action/composables/network-assets';
 import { BaseNetwork } from '@/types/base-network';
 import DepositModal from '@action/components/DepositModal.vue';
 import AppDropdown from '@common/components/dropdown/AppDropdown.vue';
@@ -183,9 +183,12 @@ const props = defineProps({
     default: () => ({}),
   },
 });
-const assets = ref<AssetsType[]>([]);
-const isLoading = ref(false);
-const isFetchError = ref(false);
+const { assets, isLoading, isFetchError, updateAssets, assetsForTotal } =
+  useNetworkAssets(
+    toRef(props, 'network'),
+    toRef(props, 'accountInfo'),
+    toRef(props, 'subnetwork'),
+  );
 
 // Search: name or symbol, case-insensitive.
 const searchInput = ref('');
@@ -255,12 +258,8 @@ const emptyMessage = computed(() => {
     : 'No crypto on this network yet.';
 });
 
-// null while the asset list loads, so the total shows a skeleton.
-const assetsForTotal = computed(() => (isLoading.value ? null : assets.value));
-
 const {
   cryptoAmount,
-  fiatAmount,
   totalPortfolioValue,
   otherTokensCount,
   tokenPrice,
@@ -273,33 +272,6 @@ const {
 );
 const selected: string = route.params.id as string;
 
-const updateAssets = () => {
-  isFetchError.value = false;
-  isLoading.value = true;
-  assets.value = [];
-  const currentNetwork = selectedNetworkName.value;
-  if (props.accountInfo.selectedAccount?.address) {
-    props.network
-      .getAllTokenInfo(props.accountInfo.selectedAccount?.address || '')
-      .then(_assets => {
-        if (selectedNetworkName.value !== currentNetwork) return;
-        assets.value = _assets;
-        isLoading.value = false;
-      })
-      .catch(e => {
-        console.error(e);
-        if (selectedNetworkName.value !== currentNetwork) return;
-        isFetchError.value = true;
-        isLoading.value = false;
-        assets.value = [];
-      });
-  }
-};
-const selectedAddress = computed(
-  () => props.accountInfo.selectedAccount?.address || '',
-);
-const selectedNetworkName = computed(() => props.network.name);
-const selectedSubnetwork = computed(() => props.subnetwork);
 const showAddCustomTokens = ref(false);
 
 const isSolanaStakingBanner = ref(false);
@@ -313,9 +285,7 @@ const isMassaNetwork = computed(
   () => props.network.provider === ProviderName.massa,
 );
 
-watch([selectedAddress, selectedNetworkName, selectedSubnetwork], updateAssets);
 onMounted(async () => {
-  updateAssets();
   if (await bannersState.showNetworkAssetsSolanaStakingBanner()) {
     isSolanaStakingBanner.value = true;
   }
