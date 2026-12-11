@@ -1,7 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import NetworkActivity from '@action/modules/network-activity/ViewNetworkActivity.vue';
 import NetworkAssets from '@action/modules/network-assets/ViewNetworkAssets.vue';
-import NetworkDApps from '@action/views/network-dapps/index.vue';
+import NetworkDApps from '@action/modules/network-dapps/ViewNetworkDapps.vue';
 import NetworkNFTs from '@action/views/network-nfts/index.vue';
 import LockScreen from '@action/views/lock-screen/index.vue';
 import Intro from '@action/views/intro/index.vue';
