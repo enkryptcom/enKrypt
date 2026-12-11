@@ -50,7 +50,10 @@
           class="min-h-0 flex-1 bg-background-default pb-[57px] overscroll-y-auto px-1"
         >
           <router-view v-slot="{ Component }" name="view">
-            <transition :name="transitionName" mode="out-in">
+            <!-- No mode="out-in": after leaving DApps / NFTs the swap got
+                 stuck and the next view never appeared. view-leave-active
+                 hides the old view at once, so the two never stack. -->
+            <transition :name="transitionName">
               <component
                 :is="Component"
                 :key="route.fullPath"
@@ -150,7 +153,7 @@ const accountHeaderData = ref<AccountsHeaderData>({
 
 const router = useRouter();
 const route = useRoute();
-const transitionName = 'fade';
+const transitionName = 'view';
 const defaultNetwork = DEFAULT_EVM_NETWORK;
 const currentNetwork = ref<BaseNetwork>(defaultNetwork);
 const currentSubNetwork = ref<string>('');

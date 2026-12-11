@@ -27,7 +27,7 @@
                  list (libs/stocks); everything else is crypto. -->
             <div
               v-if="hasStockTabs && !isLoading && assets.length > 0"
-              class="px-3 mb-3"
+              class="px-3 mb-4"
             >
               <AppTabBar
                 v-model="assetCategory"

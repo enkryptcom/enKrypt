@@ -883,6 +883,20 @@
   opacity: 0;
 }
 
+/* VIEW transition: App.vue's router view. The new view fades in; the old
+   one leaves the layout at once (no out-in), so they never stack. */
+.view-enter-active {
+  transition: opacity 0.5s ease;
+}
+
+.view-enter-from {
+  opacity: 0;
+}
+
+.view-leave-active {
+  display: none;
+}
+
 /* FADELIST transition - used in lists */
 
 .fadelist-move,
