@@ -11,6 +11,7 @@
             :crypto-amount="cryptoAmount"
             :total-value="totalPortfolioValue"
             :change24h="portfolioChange24h"
+            @refresh="refreshBalances"
             :tokens-count="otherTokensCount"
             :token-price="tokenPrice"
             :price-change-percentage="priceChangePercentage"
@@ -269,11 +270,24 @@ const {
   tokenPrice,
   priceChangePercentage,
   sparkline,
+  updateFiatValues,
 } = accountInfoComposable(
   toRef(props, 'network'),
   toRef(props, 'accountInfo'),
   assetsForTotal,
 );
+
+const emit = defineEmits<{
+  (e: 'refresh:balances'): void;
+}>();
+
+// Balance card's refresh button: native balance (App), the token list and
+// the native coin's USD value. The card shows its skeleton until they load.
+const refreshBalances = () => {
+  emit('refresh:balances');
+  updateAssets();
+  updateFiatValues();
+};
 const selected: string = route.params.id as string;
 
 const showAddCustomTokens = ref(false);

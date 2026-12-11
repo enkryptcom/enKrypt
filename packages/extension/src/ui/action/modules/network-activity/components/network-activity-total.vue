@@ -24,9 +24,20 @@
     <div v-else class="flex items-center justify-between gap-4 px-4 pt-4 pb-2">
       <div class="flex w-full flex-row justify-between gap-1 align-center">
         <div>
-          <p class="truncate text-heading-3xl text-text-default leading-snug">
-            {{ $filters.parseCurrency(totalValue) }}
-          </p>
+          <div class="flex items-center gap-1">
+            <p class="truncate text-heading-3xl text-text-default leading-snug">
+              {{ $filters.parseCurrency(totalValue) }}
+            </p>
+            <!-- Re-fetches the balances; the card shows its skeleton until
+                 the new values arrive. -->
+            <AppBtnIcon
+              icon="arrow-path"
+              size="s"
+              label="Refresh balance"
+              class="shrink-0"
+              @click="emit('refresh')"
+            />
+          </div>
           <!-- Change Today -->
           <div class="flex items-center justify-between">
             <p
@@ -88,6 +99,7 @@ import { LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import AppBanner from '@common/components/banner/AppBanner.vue';
+import AppBtnIcon from '@common/components/buttons/AppBtnIcon.vue';
 import AppSkeleton from '@common/components/skeleton/AppSkeleton.vue';
 import { BaseNetwork } from '@/types/base-network';
 import useBalanceHistory from '@action/composables/balance-history';
@@ -146,6 +158,10 @@ const props = defineProps({
     default: '',
   },
 });
+
+const emit = defineEmits<{
+  (e: 'refresh'): void;
+}>();
 
 let timer: NodeJS.Timeout | null = null;
 const assumedError = ref(false);

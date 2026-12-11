@@ -61,6 +61,7 @@
                 :subnetwork="currentSubNetwork"
                 :account-info="accountHeaderData"
                 @update:init="init"
+                @refresh:balances="updateBalances()"
                 @toggle:deposit="toggleDepositWindow"
                 @open:buy-action="openBuyPage"
               />
@@ -412,22 +413,32 @@ const setNetwork = async (network: BaseNetwork) => {
   });
   domainState.setSelectedNetwork(network.name);
 
-  if (network.api) {
-    try {
-      const thisNetworkName = currentNetwork.value.name;
-      const api = await network.api();
-      const activeBalancePromises = activeAccounts.map(acc =>
-        api.getBalance(acc.address),
+  updateBalances(network, activeAccounts);
+};
+
+/**
+ * Native balance of every active account on `network`. Called on network
+ * change and by the balance card's refresh button (`refresh:balances` from
+ * the Assets / Activity views). A response for a network the user has
+ * already left is dropped.
+ */
+const updateBalances = async (
+  network: BaseNetwork = currentNetwork.value,
+  activeAccounts: EnkryptAccount[] = accountHeaderData.value.activeAccounts,
+) => {
+  if (!network.api) return;
+  const thisNetworkName = network.name;
+  try {
+    const api = await network.api();
+    const balances = await Promise.all(
+      activeAccounts.map(acc => api.getBalance(acc.address)),
+    );
+    if (thisNetworkName === currentNetwork.value.name)
+      accountHeaderData.value.activeBalances = balances.map(bal =>
+        fromBase(bal, network.decimals),
       );
-      Promise.all(activeBalancePromises).then(balances => {
-        if (thisNetworkName === currentNetwork.value.name)
-          accountHeaderData.value.activeBalances = balances.map(bal =>
-            fromBase(bal, network.decimals),
-          );
-      });
-    } catch (e) {
-      console.error(e);
-    }
+  } catch (e) {
+    console.error(e);
   }
 };
 
