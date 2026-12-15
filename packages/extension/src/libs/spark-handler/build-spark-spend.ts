@@ -127,12 +127,15 @@ const buildFinalSparkSpendTransaction = ({
     tx.addOutput(Buffer.from(script), 0);
   });
 
-  return (
-    tx.toHex() +
-    'fd' +
-    numberToReversedHex(serializedSpendSize) +
-    serializedSpendHex
-  );
+  const sizeHex = numberToReversedHex(serializedSpendSize) ?? '';
+  let lengthPrefix = sizeHex;
+  if (serializedSpendSize > 0xffff) {
+    lengthPrefix = 'fe' + sizeHex.padEnd(8, '0');
+  } else if (serializedSpendSize >= 0xfd) {
+    lengthPrefix = 'fd' + sizeHex.padEnd(4, '0');
+  }
+
+  return tx.toHex() + lengthPrefix + serializedSpendHex;
 };
 
 type CreateSparkSpendParams = {
