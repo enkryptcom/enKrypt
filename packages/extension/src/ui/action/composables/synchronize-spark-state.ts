@@ -5,8 +5,13 @@ import { appendCoinSetUpdates } from '@/libs/utils/updateAndSync/handleCoinSetUp
 import { BaseNetwork } from '@/types/base-network';
 import {
   markCoinsAsUsed,
-  SparkUnusedTxDetails,
+  SyncedSparkCoin,
 } from '@/libs/utils/updateAndSync/markCoinsAsUsed';
+import {
+  ensureFiroSecrets,
+  handleFiroSecretsError,
+} from '@action/utils/firo-secrets-guard';
+import { BaseFiroWallet } from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
 
 let worker: Worker | null = null;
 
@@ -25,7 +30,7 @@ export const useSynchronizeSparkState = (
   const tagSyncFinished = ref(false);
   const workerFinished = ref(false);
 
-  const sparkUnusedTxDetails = ref<SparkUnusedTxDetails[]>([]);
+  const sparkUnusedTxDetails = ref<SyncedSparkCoin[]>([]);
 
   const cleanupAndMaybeRestart = () => {
     worker?.terminate();
@@ -39,10 +44,31 @@ export const useSynchronizeSparkState = (
     }
   };
 
-  const synchronizeWorker = () => {
+  const synchronizeWorker = async () => {
     if (isWorkerRunning.value) {
       pendingWorkerRun.value = true;
-      console.log('Worker already running, skip start');
+      console.debug('Worker already running, skip start');
+      return;
+    }
+
+    // The worker needs the firo secret; if it is gone (e.g. background
+    // restarted), send the user to the password screen instead of failing.
+    if (!(await ensureFiroSecrets())) {
+      isCoinFetchPending.value = false;
+      isTagFetchPending.value = false;
+      return;
+    }
+
+    // A worker cannot reach the secret storage, so pass the seed in.
+    let seed: Uint8Array;
+    try {
+      seed = new Uint8Array(await new BaseFiroWallet().getSecret());
+    } catch (secretError) {
+      if (!handleFiroSecretsError(secretError)) {
+        console.error('Spark coin sync could not read the seed:', secretError);
+      }
+      isCoinFetchPending.value = false;
+      isTagFetchPending.value = false;
       return;
     }
 
@@ -54,7 +80,17 @@ export const useSynchronizeSparkState = (
     isWorkerRunning.value = true;
     pendingWorkerRun.value = false;
 
-    worker.onmessage = () => {
+    worker.onmessage = (event: MessageEvent) => {
+      const workerError = (event.data as { error?: string })?.error;
+      if (workerError) {
+        if (!handleFiroSecretsError(workerError)) {
+          console.error('Spark coin sync worker error:', workerError);
+        }
+        isCoinFetchPending.value = false;
+        isTagFetchPending.value = false;
+        cleanupAndMaybeRestart();
+        return;
+      }
       workerFinished.value = true;
       cleanupAndMaybeRestart();
     };
@@ -63,7 +99,7 @@ export const useSynchronizeSparkState = (
       cleanupAndMaybeRestart();
     };
 
-    worker.postMessage('');
+    worker.postMessage({ seed });
   };
 
   const synchronize = async () => {
@@ -132,7 +168,7 @@ export const useSynchronizeSparkState = (
         tagSyncFinished.value = false;
       }
 
-      console.log({ coinDone, tagDone, workerDone });
+      console.debug({ coinDone, tagDone, workerDone });
       if (workerDone && !pendingWorker) {
         workerFinished.value = false;
         sparkUnusedTxDetails.value = await markCoinsAsUsed(onBalanceCalculated);

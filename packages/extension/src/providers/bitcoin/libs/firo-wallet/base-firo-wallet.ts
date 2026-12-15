@@ -15,6 +15,8 @@ import {
 } from '../electrum-client/abstract-electrum';
 import { firoElectrum } from '../electrum-client/electrum-client';
 import configs from './configs';
+import { FiroSecretsRequiredError } from './errors';
+import { getSessionStorageArea } from './session-storage';
 import { getSparkState } from '@/libs/spark-handler/generateSparkWallet';
 import BrowserStorage from '@/libs/common/browser-storage';
 import { InternalStorageNamespace } from '@/types/provider';
@@ -54,6 +56,7 @@ const NETWORK = {
 
 export class BaseFiroWallet {
   #storage: Storage;
+  #secretStorage: Storage | undefined;
   secret: string | undefined = undefined;
   seed: string = '';
   network = NETWORK;
@@ -76,23 +79,75 @@ export class BaseFiroWallet {
     this.#storage = new BrowserStorage(InternalStorageNamespace.firoWallet);
   }
 
+  /** The secret lives in session storage, in memory only, never on disk.
+   * Firefox before 115 has none and keeps it in #storage as before. Looked up
+   * on first use: the Spark workers load this class but have no session
+   * storage (see getSessionStorageArea). */
+  #getSecretStorage(): Storage {
+    if (!this.#secretStorage) {
+      const sessionArea = getSessionStorageArea();
+      this.#secretStorage = sessionArea
+        ? new BrowserStorage(InternalStorageNamespace.firoWallet, sessionArea)
+        : this.#storage;
+    }
+    return this.#secretStorage;
+  }
+
+  /** Earlier versions kept the secret in #storage (IndexedDB, on disk). */
+  async #removeSecretFromDisk(): Promise<void> {
+    if (this.#getSecretStorage() === this.#storage) return;
+    await this.#storage.remove(configs.STORAGE_KEYS.FIRO_WALLET_SECRET);
+  }
+
   async setSecret(secret: string): Promise<void> {
     this.secret = secret;
     this.seed = (await bip39.mnemonicToSeed(this.secret)).toString('hex');
-    await this.#storage.set(configs.STORAGE_KEYS.FIRO_WALLET_SECRET, {
-      secret,
-      seed: this.seed,
-    });
+    await this.#getSecretStorage().set(
+      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
+      {
+        secret,
+        seed: this.seed,
+      },
+    );
+    await this.#removeSecretFromDisk();
+  }
+
+  async clearSecret(): Promise<void> {
+    this.secret = undefined;
+    this.seed = '';
+    this._xPub = '';
+    this._node0 = undefined;
+    this._node1 = undefined;
+    this.internal_addresses_cache = {};
+    this.external_addresses_cache = {};
+    this.addresses2Check = null;
+    await this.#getSecretStorage().remove(
+      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
+    );
+    // Also runs on every background start, so a copy an earlier version left
+    // on disk is removed after updating.
+    await this.#removeSecretFromDisk();
+  }
+
+  private async getStoredSecret(): Promise<{ secret: string; seed: string }> {
+    const value = await this.#getSecretStorage().get(
+      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
+    );
+    if (!value || !value.secret) {
+      throw new FiroSecretsRequiredError();
+    }
+    return value;
+  }
+
+  async hasSecret(): Promise<boolean> {
+    const value = await this.#getSecretStorage().get(
+      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
+    );
+    return !!value?.secret;
   }
 
   async getSecret(): Promise<Buffer> {
-    const value = await this.#storage.get(
-      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
-    );
-    if (!value || !value?.secret) {
-      throw Error('FiroWallet not initialize');
-    }
-    const { secret } = value;
+    const { secret } = await this.getStoredSecret();
     return bip39.mnemonicToSeedSync(secret);
   }
 
@@ -102,11 +157,9 @@ export class BaseFiroWallet {
     const iterationsLimit = Math.floor(addresses.length / 2);
     const addressKeyPairs: Record<string, ECPairInterface> = {};
 
-    const { secret } = await this.#storage.get(
-      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
-    );
+    const { secret } = await this.getStoredSecret();
 
-    const seed = bip39.mnemonicToSeedSync(secret!);
+    const seed = bip39.mnemonicToSeedSync(secret);
     const root = bip32.fromSeed(seed, this.network);
 
     let dd = 0;
@@ -135,8 +188,8 @@ export class BaseFiroWallet {
       });
 
       if (address !== derivedAddress) {
-        console.error(
-          `🚨 Derived address mismatch! Expected: ${address}, Got: ${derivedAddress}`,
+        throw new Error(
+          `Firo key derivation mismatch for address ${address}: derived ${derivedAddress}`,
         );
       }
 
@@ -170,7 +223,7 @@ export class BaseFiroWallet {
         );
       }
     }
-    console.log(`🔹 Total Spendable UTXOs: ${allUtxos.length}`);
+    console.debug(`🔹 Total Spendable UTXOs: ${allUtxos.length}`);
     return { spendableUtxos: allUtxos, addressKeyPairs: addressKeyPairMapping };
   }
 
@@ -190,7 +243,10 @@ export class BaseFiroWallet {
   async getPublicBalance(): Promise<BigNumber> {
     const address2Check = await this.getTransactionsAddresses();
 
-    const utxos = await firoElectrum.multiGetUnspentTransactions(address2Check);
+    const utxos = await firoElectrum.multiGetUnspentTransactions(
+      address2Check,
+      false,
+    );
     const spendable = utxos.filter(el => el.confirmations > 0);
 
     let balanceSat = 0;
@@ -211,9 +267,7 @@ export class BaseFiroWallet {
       return this._xPub;
     }
 
-    const { seed } = await this.#storage.get(
-      configs.STORAGE_KEYS.FIRO_WALLET_SECRET,
-    );
+    const { seed } = await this.getStoredSecret();
 
     const root = bip32.fromSeed(Buffer.from(seed, 'hex'), this.network);
     this._xPub = root
@@ -336,7 +390,7 @@ export class BaseFiroWallet {
     const setsMeta = await this.getSetsMeta();
 
     const setsPromises = setsMeta.map(async (metaItem, i) => {
-      console.log(`starting to fetch setId: ${i + 1}`);
+      console.debug(`starting to fetch setId: ${i + 1}`);
       const [firstChunk, secondChunk] = await Promise.all([
         this.fetchAnonymitySetSector(
           i + 1,
@@ -388,7 +442,22 @@ export class BaseFiroWallet {
     return firoElectrum.getAllSparkAnonymitySetMeta();
   }
 
+  async getTipHeight(): Promise<number> {
+    return firoElectrum.getTipHeight();
+  }
+
   async broadcastTransaction(hex: string): Promise<string> {
     return firoElectrum.broadcast(hex);
+  }
+
+  /** Fetches full raw transactions (including vExtraPayload of special
+   * transactions such as Spark spends) by txid via electrum. */
+  async getRawTransactions(txids: string[]): Promise<Record<string, string>> {
+    const result = await firoElectrum.multiGetTransactionByTxid(
+      txids,
+      45,
+      false,
+    );
+    return result as unknown as Record<string, string>;
   }
 }

@@ -14,7 +14,7 @@ export const isSparkAddress = async (
   const wasm = await wasmInstance.getInstance();
 
   if (!wasm) {
-    console.log('Wasm not loaded');
+    console.debug('Wasm not loaded');
     return false;
   }
 

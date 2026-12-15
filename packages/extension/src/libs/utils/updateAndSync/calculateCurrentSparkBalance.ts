@@ -1,18 +1,23 @@
 import { DB_DATA_KEYS, IndexedDBHelper } from '@action/db/indexedDB';
 import { MyCoinModel } from '@/providers/bitcoin/libs/electrum-client/abstract-electrum';
-import BigNumber from 'bignumber.js';
+import { getActivePendingSpentTags } from './markCoinsAsPendingSpent';
+import { sumSparkCoins } from './sumSparkCoins';
 
-export const calculateCurrentSparkBalance = async () => {
+const readMyCoins = async () => {
   const db = new IndexedDBHelper();
   await db.waitInit();
-  const myCoins = await db.readData<MyCoinModel[]>(DB_DATA_KEYS.myCoins);
+  return (await db.readData<MyCoinModel[]>(DB_DATA_KEYS.myCoins)) ?? [];
+};
 
-  if (!myCoins?.length) {
-    return '0';
-  }
+export const calculateCurrentSparkBalance = async () =>
+  sumSparkCoins(await readMyCoins());
 
-  const unusedCoins = myCoins.filter(el => !el.isUsed);
-  const balance = unusedCoins.reduce((a: bigint, c) => a + c.value, 0n);
-
-  return new BigNumber(balance.toString()).toString();
+/** Balance the next send can use: also leaves out coins that a recent send
+ * already spent but that are not confirmed yet, the same as coin selection. */
+export const calculateSpendableSparkBalance = async () => {
+  const [myCoins, pendingSpentTags] = await Promise.all([
+    readMyCoins(),
+    getActivePendingSpentTags(),
+  ]);
+  return sumSparkCoins(myCoins, new Set(pendingSpentTags.map(e => e.tag)));
 };
