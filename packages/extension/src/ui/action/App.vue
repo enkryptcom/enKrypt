@@ -1,7 +1,11 @@
 <template>
-  <div>
+  <!-- Opened in the browser side panel, or a full tab where there's none
+       (see libs/utils/open-action). -->
+  <div
+    class="flex h-screen w-full flex-col bg-background-alternative max-w-[360px]"
+  >
     <div
-      :class="['app', 'restricted-container', 'expanded']"
+      class="app restricted-container flex-1"
       v-if="isAddressRestricted.isRestricted || geoRestricted"
     >
       <restricted
@@ -11,72 +15,68 @@
         @restricted:switch-account="switchToUnrestrictedAddress"
       />
     </div>
-    <div :class="[{ locked: isLocked }, 'app']" v-else>
-      <div
-        v-if="isLoading"
-        :class="['app__loading', isExpanded ? 'expanded' : 'collapsed']"
-      >
+    <div
+      :class="[{ locked: isLocked }, 'app flex min-h-0 flex-1 flex-col']"
+      v-else
+    >
+      <div v-if="isLoading" class="app__loading flex-1">
         <swap-looking-animation />
       </div>
-      <div v-show="!isLoading">
-        <app-menu
-          :active-network="currentNetwork"
-          @update:network="setNetwork"
-          @show:updates-dialog="setShowUpdatesDialog(true)"
-          @show:settings-dialog="settingsShow = true"
-          @show:other-networks-dialog="addNetworkShow = true"
-          @action:lock-enkrypt="lockAction"
-        />
-      </div>
+      <!-- Header + tabs stay on top; the view fills the rest and scrolls;
+           the action bar sits at the bottom. -->
+      <div v-show="!isLoading" class="relative flex min-h-0 flex-1 flex-col">
+        <div class="shrink-0 bg-background-alternative pt-2">
+          <the-accounts-header
+            v-show="showNetworkMenu"
+            :account-info="accountHeaderData"
+            :network="currentNetwork"
+            :show-deposit="showDepositWindow"
+            @update:init="init"
+            @address-changed="onSelectedAddressChanged"
+            @select:subnetwork="onSelectedSubnetworkChange"
+            @toggle:deposit="toggleDepositWindow"
+            @update:network="setNetwork"
+            @action:lock-enkrypt="lockAction"
+            @show:updates-dialog="setShowUpdatesDialog(true)"
+          />
+          <the-network-menu
+            v-show="showNetworkMenu"
+            :selected="route.params.id as string"
+            :network="currentNetwork"
+          />
+        </div>
 
-      <div
-        v-show="!isLoading"
-        :class="[
-          isExpanded ? 'app__content-expand' : 'app__content-collapse',
-          'app__content',
-        ]"
-      >
-        <accounts-header
-          v-show="showNetworkMenu"
-          :account-info="accountHeaderData"
-          :network="currentNetwork"
-          :show-deposit="showDepositWindow"
-          @update:init="init"
-          @address-changed="onSelectedAddressChanged"
-          @select:subnetwork="onSelectedSubnetworkChange"
+        <div
+          class="min-h-0 flex-1 bg-background-default pb-[57px] overscroll-y-auto px-1"
+        >
+          <router-view v-slot="{ Component }" name="view">
+            <!-- No mode="out-in": after leaving DApps / NFTs the swap got
+                 stuck and the next view never appeared. view-leave-active
+                 hides the old view at once, so the two never stack. -->
+            <transition :name="transitionName">
+              <component
+                :is="Component"
+                :key="route.fullPath"
+                :network="currentNetwork"
+                :subnetwork="currentSubNetwork"
+                :account-info="accountHeaderData"
+                @update:init="init"
+                @refresh:balances="updateBalances()"
+                @toggle:deposit="toggleDepositWindow"
+                @open:buy-action="openBuyPage"
+              />
+            </transition>
+          </router-view>
+        </div>
+
+        <the-network-actions-menu
+          v-if="showActions"
+          class="shrink-0"
           @toggle:deposit="toggleDepositWindow"
-        />
-        <router-view v-slot="{ Component }" name="view">
-          <transition :name="transitionName" mode="out-in">
-            <component
-              :is="Component"
-              :key="route.fullPath"
-              :network="currentNetwork"
-              :subnetwork="currentSubNetwork"
-              :account-info="accountHeaderData"
-              @update:init="init"
-              @toggle:deposit="toggleDepositWindow"
-              @open:buy-action="openBuyPage"
-            />
-          </transition>
-        </router-view>
-
-        <network-menu
-          v-show="showNetworkMenu"
-          :selected="route.params.id as string"
-          :network="currentNetwork"
+          @open:buy-action="openBuyPage"
         />
       </div>
 
-      <add-network
-        v-if="addNetworkShow"
-        @close:popup="addNetworkShow = !addNetworkShow"
-      />
-      <settings
-        v-if="settingsShow"
-        @close:popup="settingsShow = !settingsShow"
-        @action:lock="lockAction"
-      />
       <modal-rate v-model="isRatePopupOpen" />
       <modal-new-version
         v-if="updateShow"
@@ -118,15 +118,13 @@ import { fromBase } from '@enkryptcom/utils';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Browser from 'webextension-polyfill';
-import AccountsHeader from './components/accounts-header/index.vue';
-import AppMenu from './components/app-menu/index.vue';
-import NetworkMenu from './components/network-menu/index.vue';
+import TheAccountsHeader from './components/accounts-header/TheAccountsHeader.vue';
+import TheNetworkMenu from './components/TheNetworkMenu.vue';
+import TheNetworkActionsMenu from './components/TheNetworkActionsMenu.vue';
 import { AccountsHeaderData } from './types/account';
-import AddNetwork from './views/add-network/index.vue';
 import ModalRate from './views/modal-rate/index.vue';
-import Settings from './views/settings/index.vue';
-import ModalUpdates from './views/updates/index.vue';
-import Restricted from './views/restricted/index.vue';
+import ModalUpdates from './modules/updates/ModalUpdates.vue';
+import Restricted from './views/restricted/ViewRestricted.vue';
 import { EnkryptProviderEventMethods, ProviderName } from '@/types/provider';
 import RateState from '@/libs/rate-state';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
@@ -139,7 +137,7 @@ import { storeToRefs } from 'pinia';
 import { BuyEventType, NetworkChangeEvents } from '@/libs/metrics/types';
 import BackupState from '@/libs/backup-state';
 import { useMenuStore } from './store/menu-store';
-import { useCurrencyStore, type Currency } from './views/settings/store';
+import { useCurrencyStore, type Currency } from './store/currency-store';
 import { useRateStore } from './store/rate-store';
 import { isGeoRestricted, isWalletRestricted } from '@/libs/utils/screening';
 
@@ -156,13 +154,11 @@ const accountHeaderData = ref<AccountsHeaderData>({
 
 const router = useRouter();
 const route = useRoute();
-const transitionName = 'fade';
+const transitionName = 'view';
 const defaultNetwork = DEFAULT_EVM_NETWORK;
 const currentNetwork = ref<BaseNetwork>(defaultNetwork);
 const currentSubNetwork = ref<string>('');
 const kr = new PublicKeyRing();
-const addNetworkShow = ref(false);
-const settingsShow = ref(false);
 const updateShow = ref(false);
 const isLoading = ref(true);
 const currentVersion = __PACKAGE_VERSION__;
@@ -417,22 +413,32 @@ const setNetwork = async (network: BaseNetwork) => {
   });
   domainState.setSelectedNetwork(network.name);
 
-  if (network.api) {
-    try {
-      const thisNetworkName = currentNetwork.value.name;
-      const api = await network.api();
-      const activeBalancePromises = activeAccounts.map(acc =>
-        api.getBalance(acc.address),
+  updateBalances(network, activeAccounts);
+};
+
+/**
+ * Native balance of every active account on `network`. Called on network
+ * change and by the balance card's refresh button (`refresh:balances` from
+ * the Assets / Activity views). A response for a network the user has
+ * already left is dropped.
+ */
+const updateBalances = async (
+  network: BaseNetwork = currentNetwork.value,
+  activeAccounts: EnkryptAccount[] = accountHeaderData.value.activeAccounts,
+) => {
+  if (!network.api) return;
+  const thisNetworkName = network.name;
+  try {
+    const api = await network.api();
+    const balances = await Promise.all(
+      activeAccounts.map(acc => api.getBalance(acc.address)),
+    );
+    if (thisNetworkName === currentNetwork.value.name)
+      accountHeaderData.value.activeBalances = balances.map(bal =>
+        fromBase(bal, network.decimals),
       );
-      Promise.all(activeBalancePromises).then(balances => {
-        if (thisNetworkName === currentNetwork.value.name)
-          accountHeaderData.value.activeBalances = balances.map(bal =>
-            fromBase(bal, network.decimals),
-          );
-      });
-    } catch (e) {
-      console.error(e);
-    }
+  } catch (e) {
+    console.error(e);
   }
 };
 
@@ -490,6 +496,10 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
     });
   }
 };
+/** Deposit / Buy / Send / Swap, on the Assets and Activity tabs only. */
+// The actions bar (Deposit / Buy / Send / Swap) shows on every network tab:
+// Assets, Activity, NFTs and DApps.
+const showActions = computed(() => showNetworkMenu.value);
 const showNetworkMenu = computed(() => {
   const selected = route.params.id as string;
   return (
@@ -536,22 +546,14 @@ const lockAction = async () => {
 body {
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
   font-family: 'Roboto', sans-serif;
 }
 
-.collapsed {
-  width: 516px;
-}
-
-.expanded {
-  width: 800px;
-}
-
 .app {
-  height: 600px;
   overflow: hidden;
   position: relative;
+  background: var(--background-alternative);
   -webkit-transition:
     width 0.3s ease-in,
     height 0.3s ease-in;
@@ -569,7 +571,7 @@ body {
     height 0.3s ease-in;
 
   &__loading {
-    height: 600px;
+    width: 100%;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -595,11 +597,11 @@ body {
     position: relative;
 
     &-expand {
-      padding-left: 340px;
+      padding-left: 0px;
     }
 
     &-collapse {
-      padding-left: 56px;
+      padding-left: 0px;
     }
   }
 }
@@ -624,10 +626,5 @@ body {
 .slide-right-enter {
   opacity: 0;
   transform: translate(-2em, 0);
-}
-
-.restricted-container {
-  width: 800px;
-  height: 600px;
 }
 </style>

@@ -36,6 +36,23 @@ function transFormManifest(): CrxPlugin {
         use_dynamic_url: false,
         matches: ['file://*/*', 'http://*/*', 'https://*/*'],
       });
+      // The wallet opens in the browser's side panel (see
+      // src/libs/utils/open-action). Added here, after crx has collected its
+      // HTML inputs, so the `?context=` query isn't resolved as a file;
+      // action.html is already a build input. Opera has neither API and keeps
+      // the full-tab fallback.
+      const sidePanelPath = 'action.html?context=side-panel';
+      if (process.env.BROWSER === 'firefox') {
+        (manifest as any).sidebar_action = {
+          default_panel: sidePanelPath,
+          default_title: 'Enkrypt',
+          default_icon: manifest.icons,
+          open_at_install: false,
+        };
+      } else if (process.env.BROWSER !== 'opera') {
+        (manifest as any).side_panel = { default_path: sidePanelPath };
+        manifest.permissions = [...(manifest.permissions ?? []), 'sidePanel'];
+      }
       return manifest;
     },
   };

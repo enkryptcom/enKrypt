@@ -10,6 +10,13 @@ import { OnMessageResponse } from '@enkryptcom/types';
 import BackgroundHandler from '@/libs/background';
 import Browser from 'webextension-polyfill';
 import openOnboard from '@/libs/utils/open-onboard';
+//TEMP CHANGE - TAB Test
+import { openActionOnClick } from '@/libs/utils/open-action';
+
+// Toolbar icon opens the wallet in a tab rather than the popup. Runs first so
+// a failure while setting up the handlers below can't skip it.
+openActionOnClick();
+//remove upon test end
 
 const backgroundHandler = new BackgroundHandler();
 backgroundHandler.init();

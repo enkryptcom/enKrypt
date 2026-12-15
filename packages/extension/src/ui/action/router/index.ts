@@ -1,9 +1,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
-import AddNetwork from '@action/views/add-network/index.vue';
-import NetworkActivity from '@action/views/network-activity/index.vue';
-import NetworkAssets from '@action/views/network-assets/index.vue';
-import NetworkDApps from '@action/views/network-dapps/index.vue';
-import NetworkNFTs from '@action/views/network-nfts/index.vue';
+import NetworkActivity from '@action/modules/network-activity/ViewNetworkActivity.vue';
+import NetworkAssets from '@action/modules/network-assets/ViewNetworkAssets.vue';
+import NetworkDApps from '@action/modules/network-dapps/ViewNetworkDapps.vue';
+import NetworkNFTs from '@action/modules/network-nfts/ViewNetworkNfts.vue';
 import LockScreen from '@action/views/lock-screen/index.vue';
 import Intro from '@action/views/intro/index.vue';
 import Swap from '@action/views/swap/index.vue';
@@ -86,13 +85,6 @@ const routes = {
     path: '/swap-best-offer-hw/:id?',
     component: SwapBestOffer,
     name: 'swap-best-offer-hw',
-  },
-  addNetwork: {
-    path: '/add-network',
-    components: {
-      view: AddNetwork,
-    },
-    name: 'add-network',
   },
 };
 

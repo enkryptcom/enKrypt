@@ -61,9 +61,9 @@
     >
 
     <p class="text-text-sm text-text-subtle">
-      Enkrypt creates backups of generated user accounts, derivation paths, and
-      account names across all networks to make it easier to restore your
-      wallet.
+      MEW extension creates backups of generated user accounts, derivation
+      paths, and account names across all networks to make it easier to restore
+      your wallet.
       <a
         href="https://help.myetherwallet.com/en/articles/6437190-enkrypt-add-and-import-accounts-and-connect-a-hardware-wallet#h_62bd285c76"
         target="_blank"
@@ -86,7 +86,7 @@ import { ListBackupType } from '@/libs/backup-state/types';
 import { useRouter } from 'vue-router';
 import { routes } from '../restore-wallet/routes';
 import { generateRandomNameWithSeed } from '@enkryptcom/utils';
-import backupIdenticon from '@/ui/action/views/settings/views/settings-backups/backup-identicon.vue';
+import backupIdenticon from '@/ui/action/modules/settings/components/backup-identicon.vue';
 
 const selectedBackup = ref<ListBackupType>();
 const backups = ref<ListBackupType[]>([]);
