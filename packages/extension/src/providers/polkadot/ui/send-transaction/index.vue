@@ -108,7 +108,7 @@ import CloseIcon from '@action/icons/common/close-icon.vue';
 import SendAddressInput from './components/send-address-input.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
-import SendTokenSelect from './components/send-token-select.vue';
+import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
 import SendFeeSelect from './components/send-fee-select.vue';

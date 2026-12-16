@@ -20,24 +20,28 @@
 <script setup lang="ts">
 import { computed, PropType } from 'vue';
 import SwitchArrow from '@action/icons/header/switch_arrow.vue';
+import { BaseToken } from '@/types/base-token';
 import { fromBase } from '@enkryptcom/utils';
-import { SOLToken } from '@/providers/solana/types/sol-token';
+
+/** Only the fields the selector displays, so every provider's token type fits. */
+export type SendTokenSelectToken = Partial<
+  Pick<BaseToken, 'name' | 'symbol' | 'icon' | 'decimals' | 'balance'>
+>;
+
 const emit = defineEmits<{
   (e: 'update:toggleTokenSelect'): void;
 }>();
 
 const props = defineProps({
   token: {
-    type: Object as PropType<Partial<SOLToken>>,
-    default: () => {
-      return {};
-    },
+    type: Object as PropType<SendTokenSelectToken>,
+    default: () => ({}),
   },
 });
 
 const balance = computed(() =>
-  props.token && props.token.balance
-    ? fromBase(props.token.balance, props.token.decimals!)
+  props.token.balance && props.token.decimals !== undefined
+    ? fromBase(props.token.balance, props.token.decimals)
     : undefined,
 );
 </script>

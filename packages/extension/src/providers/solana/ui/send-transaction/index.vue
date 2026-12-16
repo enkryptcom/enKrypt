@@ -132,7 +132,7 @@ import SendFromContactsList from '@action/modules/send/components/send-from-cont
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import NftSelectList from '@action/modules/send/components/nft-select-list/index.vue';
-import SendTokenSelect from './components/send-token-select.vue';
+import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
 import SendAlert from '@/ui/send/send-alert.vue';
 import SendNftSelect from '@action/modules/send/components/send-nft-select.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';

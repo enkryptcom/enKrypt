@@ -160,7 +160,7 @@ import SendAddressInput from './components/send-address-input.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
-import SendTokenSelect from './components/send-token-select.vue';
+import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
 import SendAlert from '@/providers/bitcoin/ui/send-transaction/components/send-alert.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
 import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
