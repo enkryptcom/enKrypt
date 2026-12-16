@@ -155,19 +155,19 @@
 <script setup lang="ts">
 import { ref, onMounted, PropType, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import SendHeader from '@/providers/common/ui/send-transaction/send-header.vue';
+import SendHeader from '@action/modules/send/components/send-header.vue';
 import SendAddressInput from './components/send-address-input.vue';
-import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
-import SendContactsList from '@/providers/common/ui/send-transaction/send-contacts-list.vue';
-import AssetsSelectList from '@action/views/assets-select-list/index.vue';
+import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
+import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
+import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import SendTokenSelect from './components/send-token-select.vue';
 import SendAlert from '@/providers/bitcoin/ui/send-transaction/components/send-alert.vue';
-import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
-import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
-import TransactionFeeView from '@action/views/transaction-fee/index.vue';
+import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
+import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
+import TransactionFeeView from '@action/modules/send/components/transaction-fee/index.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import SendNftSelect from '@/providers/common/ui/send-transaction/send-nft-select.vue';
-import NftSelectList from '@/providers/common/ui/send-transaction/nft-select-list/index.vue';
+import SendNftSelect from '@action/modules/send/components/send-nft-select.vue';
+import NftSelectList from '@action/modules/send/components/nft-select-list/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
 import { toBN } from 'web3-utils';
 import { GasPriceTypes, GasFeeType } from '@/providers/common/types';

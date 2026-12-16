@@ -18,7 +18,7 @@ import { ProviderName } from '@/types/provider';
 import { getNetworkByName } from '@/libs/utils/networks';
 import { shallowRef, ref, PropType } from 'vue';
 import { BaseNetwork } from '@/types/base-network';
-import { AccountsHeaderData } from '../../types/account';
+import { AccountsHeaderData } from '@action/types/account';
 
 const sendLayouts: Record<ProviderName, any> = {
   [ProviderName.ethereum]: SendTransactionEVM,

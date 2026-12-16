@@ -87,7 +87,7 @@ import VerifyTransactionAccount from '@/providers/common/ui/verify-transaction/v
 import VerifyTransactionAmount from '@/providers/common/ui/verify-transaction/verify-transaction-amount.vue';
 import VerifyTransactionFee from '@/providers/common/ui/verify-transaction/verify-transaction-fee.vue';
 import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
-import SendProcess from '@action/views/send-process/index.vue';
+import SendProcess from '@action/modules/send/components/send-process/index.vue';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { getCurrentContext } from '@/libs/messenger/extension';
 import { VerifyTransactionParams } from '@/providers/polkadot/ui/types';

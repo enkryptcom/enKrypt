@@ -120,13 +120,13 @@
 <script setup lang="ts">
 import { ref, onMounted, PropType, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import SendHeader from '@/providers/common/ui/send-transaction/send-header.vue';
+import SendHeader from '@action/modules/send/components/send-header.vue';
 import SendAddressInput from './components/send-address-input.vue';
-import SendContactsList from '@/providers/common/ui/send-transaction/send-contacts-list.vue';
-import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
-import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
+import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
+import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
+import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
 import SendTokenSelect from './components/send-token-select.vue';
-import AssetsSelectList from '@action/views/assets-select-list/index.vue';
+import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import SendAlert from '@/ui/send/send-alert.vue';
 import { AccountsHeaderData } from '@action/types/account';

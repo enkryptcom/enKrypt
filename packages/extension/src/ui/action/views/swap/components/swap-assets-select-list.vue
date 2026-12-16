@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-import AssetsSelectList from '@action/views/assets-select-list/index.vue';
+import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import { computed, PropType } from 'vue';
 import { BaseToken } from '@/types/base-token';
 import { sortByRank, TokenType, TokenTypeTo } from '@enkryptcom/swap';

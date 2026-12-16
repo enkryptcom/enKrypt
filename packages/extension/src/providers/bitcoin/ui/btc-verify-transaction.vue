@@ -119,7 +119,7 @@ import { ref, ComponentPublicInstance, onBeforeMount } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
+import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
 import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 import { getError } from '@/libs/error';
