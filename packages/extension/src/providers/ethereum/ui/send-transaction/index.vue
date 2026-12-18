@@ -147,7 +147,7 @@ import SendContactsList from '@action/modules/send/components/send-contacts-list
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import NftSelectList from '@action/modules/send/components/nft-select-list/index.vue';
 import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
-import SendAlert from '@/ui/send/send-alert.vue';
+import SendAlert from '@action/modules/send/components/send-alert.vue';
 import SendNftSelect from '@action/modules/send/components/send-nft-select.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
 import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
@@ -471,10 +471,6 @@ const errorMsg = computed(() => {
       ${props.network.currencyName} (${parseCurrency(
         balanceAfterInUsd.value,
       )}) short.`;
-  }
-
-  if (!props.network.isAddress(addressTo.value) && addressTo.value !== '') {
-    return `Invalid to address.`;
   }
 
   if (

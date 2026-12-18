@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import CommonSendAlert from '@/ui/send/send-alert.vue';
+import CommonSendAlert from '@action/modules/send/components/send-alert.vue';
 import { AlertType } from '../../types';
 import { PropType } from 'vue';
 defineProps({

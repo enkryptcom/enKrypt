@@ -132,7 +132,7 @@ import SendInputAmount from '@action/modules/send/components/send-input-amount.v
 import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import SendAlert from '@/ui/send/send-alert.vue';
+import SendAlert from '@action/modules/send/components/send-alert.vue';
 import { AccountsHeaderData } from '@action/types/account';
 import { BaseNetwork } from '@/types/base-network';
 import BigNumber from 'bignumber.js';
@@ -297,15 +297,6 @@ const errorMsg = computed(() => {
     sendAmount.value !== ''
   ) {
     return `Invalid amount.`;
-  }
-
-  if (
-    addressTo.value &&
-    addressTo.value.trim() !== '' &&
-    network.value &&
-    !(network.value as MassaNetwork).isValidAddress(addressTo.value)
-  ) {
-    return `Invalid to address.`;
   }
 
   return '';
@@ -694,32 +685,6 @@ const isValidAddress = (address: string) =>
     letter-spacing: 0.5px;
     color: @tertiaryLabel;
     margin: 0;
-  }
-}
-
-// Override send-input-amount size for Massa
-:deep(.send-input-amount) {
-  height: 80px;
-  padding: 12px 16px;
-
-  input {
-    width: 250px;
-    height: 32px;
-    font-size: 28px;
-    line-height: 32px;
-  }
-
-  &__fiat {
-    bottom: 12px;
-    left: 16px;
-  }
-
-  &__max {
-    top: 50%;
-    margin-top: -10px;
-    height: 20px;
-    line-height: 20px;
-    font-size: 10px;
   }
 }
 </style>

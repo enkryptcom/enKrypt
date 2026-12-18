@@ -1,12 +1,11 @@
 <template>
   <div class="container">
     <div v-if="!!selected" class="send-transaction">
-      <div class="send-transaction__header">
-        <h3>Send</h3>
-        <a class="send-transaction__close" @click="close">
-          <close-icon />
-        </a>
-      </div>
+      <send-header
+        :is-send-token="true"
+        :is-nft-available="false"
+        @close="close"
+      />
 
       <send-address-input
         :is-valid-address="isValidAddress"
@@ -109,8 +108,8 @@
 import { computed, onMounted, PropType, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { debounce } from 'lodash';
-import CloseIcon from '@action/icons/common/close-icon.vue';
 import SendAddressInput from '@action/modules/send/components/send-address-input.vue';
+import SendHeader from '@action/modules/send/components/send-header.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
@@ -612,34 +611,6 @@ const isValidAddress = (address: string) => {
   height: 100%;
   box-sizing: border-box;
   position: relative;
-
-  &__header {
-    position: relative;
-    padding: 24px 72px 12px 32px;
-
-    h3 {
-      font-style: normal;
-      font-weight: 700;
-      font-size: 24px;
-      line-height: 32px;
-      color: @primaryLabel;
-      margin: 0;
-    }
-  }
-
-  &__close {
-    position: absolute;
-    top: 20px;
-    right: 24px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background 300ms ease-in-out;
-    font-size: 0;
-
-    &:hover {
-      background: @black007;
-    }
-  }
 
   &__buttons {
     left: 0;
