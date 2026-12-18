@@ -17,6 +17,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        :format-address="formatAddress"
         ref="addressInputFrom"
         :from="true"
         :value="addressFrom"
@@ -37,6 +39,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        :format-address="formatAddress"
         ref="addressInputTo"
         :value="addressTo"
         :network="network as BitcoinNetwork"
@@ -156,7 +160,7 @@
 import { ref, onMounted, PropType, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SendHeader from '@action/modules/send/components/send-header.vue';
-import SendAddressInput from './components/send-address-input.vue';
+import SendAddressInput from '@action/modules/send/components/send-address-input.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
@@ -578,6 +582,16 @@ const sendAction = async () => {
 const toggleSelector = (isTokenSend: boolean) => {
   isSendToken.value = isTokenSend;
 };
+
+// Address rules for the shared send-address-input. Values longer than 66
+// characters are public keys and are shown as the derived address.
+const isValidAddress = (address: string) => {
+  console.log(props.network.networkInfo);
+  console.log(address);
+  return isAddress(address, props.network.networkInfo);
+};
+const formatAddress = (value: string) =>
+  value.length > 66 ? props.network.displayAddress(value) : value;
 </script>
 
 <style lang="less" scoped>

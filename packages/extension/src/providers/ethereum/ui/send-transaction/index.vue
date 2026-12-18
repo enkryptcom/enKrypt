@@ -17,6 +17,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        placeholder="0x… address"
         ref="addressInputFrom"
         :from="true"
         :value="addressFrom"
@@ -37,6 +39,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        placeholder="0x… address"
         ref="addressInputTo"
         :value="addressTo"
         :network="network"
@@ -137,7 +141,7 @@ import { ref, onMounted, PropType, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { debounce } from 'lodash';
 import SendHeader from '@action/modules/send/components/send-header.vue';
-import SendAddressInput from './components/send-address-input.vue';
+import SendAddressInput from '@action/modules/send/components/send-address-input.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
@@ -855,6 +859,9 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
 
   isOpenSelectNft.value = false;
 };
+
+// Address rules for the shared send-address-input.
+const isValidAddress = (address: string) => props.network.isAddress(address);
 </script>
 
 <style lang="less" scoped>

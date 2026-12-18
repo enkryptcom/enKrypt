@@ -14,7 +14,7 @@
         :value="addressFrom"
         :network="network"
         :disable-direct-input="true"
-        :is-address="true"
+        :is-valid-address="() => true"
         @click="toggleSelectContactFrom(true)"
         @update:input-address="inputAddressFrom"
         @toggle:show-contacts="toggleSelectContactFrom"
@@ -33,7 +33,7 @@
         ref="addressInputTo"
         :value="addressTo"
         :network="network"
-        :is-address="fieldsValidation.addressTo"
+        :is-valid-address="() => fieldsValidation.addressTo"
         @update:input-address="inputAddressTo"
         @toggle:show-contacts="toggleSelectContactTo"
       />
@@ -98,7 +98,7 @@ import { computed, onMounted, PropType, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { debounce } from 'lodash';
 import CloseIcon from '@action/icons/common/close-icon.vue';
-import SendAddressInput from './components/send-address-input.vue';
+import SendAddressInput from '@action/modules/send/components/send-address-input.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';

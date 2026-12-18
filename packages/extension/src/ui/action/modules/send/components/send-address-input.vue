@@ -2,9 +2,10 @@
   <div class="send-address-input" :class="{ focus: isFocus }">
     <div class="send-address-input__avatar">
       <img
-        v-if="isAddress(btcAddress, network.networkInfo)"
-        :src="network.identicon(btcAddress)"
+        v-if="isValid && identicon"
+        :src="identicon"
         alt=""
+        @error="identiconFailed = true"
       />
     </div>
     <div class="send-address-input__address">
@@ -15,42 +16,28 @@
         v-model="address"
         type="text"
         :readonly="disableDirectInput"
-        placeholder="address"
-        :style="{
-          color: !isAddress(btcAddress, network.networkInfo) ? 'red' : 'black',
-        }"
+        :placeholder="placeholder"
+        :style="{ color: value && !isValid ? 'red' : 'black' }"
         @focus="changeFocus"
         @blur="changeFocus"
       />
     </div>
+    <p v-if="!isValid && !!value">invalid address</p>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, PropType, ref, watch } from 'vue';
+import { BaseNetwork } from '@/types/base-network';
 import { replaceWithEllipsis } from '@/ui/action/utils/filters';
-import { computed } from 'vue';
-import { PropType, ref } from 'vue';
-import { isAddress } from '@/providers/bitcoin/libs/utils';
-import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
-
-const isFocus = ref<boolean>(false);
-const addressInput = ref<HTMLInputElement>();
-
-const pasteFromClipboard = () => {
-  addressInput.value?.focus();
-  document.execCommand('paste');
-};
-defineExpose({ addressInput, pasteFromClipboard });
 
 const props = defineProps({
   value: {
     type: String,
-    default: () => {
-      return '';
-    },
+    default: '',
   },
   network: {
-    type: Object as PropType<BitcoinNetwork>,
+    type: Object as PropType<BaseNetwork>,
     default: () => ({}),
   },
   from: {
@@ -58,25 +45,87 @@ const props = defineProps({
     default: false,
   },
   disableDirectInput: Boolean,
+  placeholder: {
+    type: String,
+    default: 'address',
+  },
+  /**
+   * Network-specific address check. It receives the formatted address
+   * (see `formatAddress`). Supplied by the provider's send page.
+   */
+  isValidAddress: {
+    type: Function as PropType<(address: string) => boolean>,
+    required: true,
+  },
+  /**
+   * Turns the raw value (an address or a public key) into the address to show.
+   * Defaults to `network.displayAddress`; if that throws, the raw value is shown.
+   */
+  formatAddress: {
+    type: Function as PropType<(value: string) => string>,
+    default: undefined,
+  },
+  /** Don't emit when the field is cleared (Polkadot). */
+  ignoreEmptyInput: Boolean,
 });
+
 const emit = defineEmits<{
   (e: 'update:inputAddress', address: string): void;
   (e: 'toggle:showContacts', show: boolean): void;
 }>();
-const btcAddress = computed(() => {
-  if (props.value && props.value.length > 66)
-    return props.network.displayAddress(props.value);
-  else return props.value;
+
+const isFocus = ref(false);
+const addressInput = ref<HTMLInputElement>();
+const identiconFailed = ref(false);
+
+const pasteFromClipboard = () => {
+  addressInput.value?.focus();
+  // Clear the field so the pasted address replaces it instead of being appended.
+  if (addressInput.value) addressInput.value.value = '';
+  document.execCommand('paste');
+};
+defineExpose({ addressInput, pasteFromClipboard });
+
+const formatted = computed(() => {
+  if (!props.value) return '';
+  try {
+    return props.formatAddress
+      ? props.formatAddress(props.value)
+      : props.network.displayAddress(props.value);
+  } catch {
+    return props.value;
+  }
 });
-const visibleAddress = computed(() => {
-  const address = btcAddress.value;
-  if (isFocus.value) return address;
-  if (address.length < 13) return address;
-  return replaceWithEllipsis(address, 6, 6);
+
+const isValid = computed(() => {
+  if (!formatted.value) return false;
+  try {
+    return props.isValidAddress(formatted.value);
+  } catch {
+    return false;
+  }
 });
+
+watch(formatted, () => (identiconFailed.value = false));
+const identicon = computed(() => {
+  if (identiconFailed.value) return '';
+  try {
+    return props.network.identicon(formatted.value);
+  } catch {
+    return '';
+  }
+});
+
 const address = computed({
-  get: () => visibleAddress.value,
-  set: value => emit('update:inputAddress', value),
+  get: () => {
+    const value = formatted.value;
+    if (isFocus.value || value.length < 13) return value;
+    return replaceWithEllipsis(value, 6, 6);
+  },
+  set: value => {
+    if (!value && props.ignoreEmptyInput) return;
+    emit('update:inputAddress', value);
+  },
 });
 
 const changeFocus = (val: FocusEvent) => {
@@ -172,7 +221,8 @@ const changeFocus = (val: FocusEvent) => {
         font-weight: 400;
       }
 
-      &:disabled {
+      &:disabled,
+      &[readonly] {
         cursor: pointer;
         opacity: 1;
       }

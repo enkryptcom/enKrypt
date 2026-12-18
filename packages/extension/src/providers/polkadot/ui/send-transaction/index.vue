@@ -9,6 +9,8 @@
       </div>
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        ignore-empty-input
         ref="addressInputFrom"
         :from="true"
         :value="addressFrom"
@@ -29,6 +31,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        ignore-empty-input
         ref="addressInputTo"
         :value="addressTo"
         :network="network"
@@ -106,7 +110,7 @@ import { computed, onMounted, PropType, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { debounce } from 'lodash';
 import CloseIcon from '@action/icons/common/close-icon.vue';
-import SendAddressInput from './components/send-address-input.vue';
+import SendAddressInput from '@action/modules/send/components/send-address-input.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
@@ -575,6 +579,16 @@ const sendAction = async () => {
     window.close();
   } else {
     router.push(routedRoute);
+  }
+};
+
+// Address rules for the shared send-address-input.
+const isValidAddress = (address: string) => {
+  try {
+    polkadotEncodeAddress(address);
+    return true;
+  } catch {
+    return false;
   }
 };
 </script>

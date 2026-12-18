@@ -9,6 +9,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        placeholder="Enter Massa address"
         ref="addressInputFrom"
         :from="true"
         :value="addressFrom"
@@ -29,6 +31,8 @@
       />
 
       <send-address-input
+        :is-valid-address="isValidAddress"
+        placeholder="Enter Massa address"
         ref="addressInputTo"
         :value="addressTo"
         :network="network as MassaNetwork"
@@ -121,7 +125,7 @@
 import { ref, onMounted, PropType, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import SendHeader from '@action/modules/send/components/send-header.vue';
-import SendAddressInput from './components/send-address-input.vue';
+import SendAddressInput from '@action/modules/send/components/send-address-input.vue';
 import SendContactsList from '@action/modules/send/components/send-contacts-list.vue';
 import SendFromContactsList from '@action/modules/send/components/send-from-contacts-list.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
@@ -574,6 +578,10 @@ const sendAction = async () => {
     router.push(routedRoute);
   } catch {}
 };
+
+// Address rules for the shared send-address-input.
+const isValidAddress = (address: string) =>
+  (props.network as MassaNetwork).isValidAddress(address);
 </script>
 
 <style lang="less" scoped>
