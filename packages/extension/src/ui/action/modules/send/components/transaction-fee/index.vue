@@ -64,7 +64,7 @@ import TimeIcon from '@action/icons/fee/time-icon.vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import AppDialog from '@action/components/app-dialog/index.vue';
 import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
-import { FeeDescriptions } from '@/providers/ethereum/libs/transaction/gas-utils';
+import { FeeDescriptions } from '@/providers/common/libs/fee-descriptions';
 const emit = defineEmits<{
   (e: 'closePopup'): void;
   (e: 'gasTypeChanged', type: GasPriceTypes): void;

@@ -100,6 +100,8 @@
       />
 
       <send-fee-select
+        readonly
+        eta="1 min"
         :selected="selectedFee"
         :fee="gasCostValues[selectedFee]"
       />
@@ -136,7 +138,7 @@ import SendTokenSelect from '@action/modules/send/components/send-token-select.v
 import SendAlert from '@/ui/send/send-alert.vue';
 import SendNftSelect from '@action/modules/send/components/send-nft-select.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
-import SendFeeSelect from './components/send-fee-select.vue';
+import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import { NFTItemWithCollectionName, NFTItem, NFTType } from '@/types/nft';
 import { AccountsHeaderData } from '@action/types/account';

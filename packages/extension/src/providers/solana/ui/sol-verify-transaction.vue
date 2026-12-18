@@ -87,6 +87,8 @@
 
       <send-fee-select
         style="margin-left: 0px"
+        readonly
+        eta="1 min"
         :in-swap="false"
         :selected="selectedFee"
         :fee="gasCostValues[selectedFee]"
@@ -120,7 +122,7 @@ import { ref, ComponentPublicInstance, onBeforeMount } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import SendFeeSelect from './send-transaction/components/send-fee-select.vue';
+import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
 import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';

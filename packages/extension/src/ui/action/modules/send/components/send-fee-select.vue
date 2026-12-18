@@ -1,47 +1,50 @@
 <template>
-  <a
+  <component
+    :is="readonly ? 'div' : 'a'"
     class="send-fee-select"
-    :class="{ swap: inSwap }"
-    @click="emit('openPopup')"
+    :class="{ swap: inSwap, readonly }"
+    @click="!readonly && emit('openPopup')"
   >
     <div class="send-fee-select__value">
       <p class="send-fee-select__value-fiat">
         Fee:
-        {{ $filters.parseCurrency(fee.fiatValue) }}
+        {{ fee.fiatValue ? $filters.parseCurrency(fee.fiatValue) : '' }}
       </p>
       <p class="send-fee-select__value-crypto">
-        {{ $filters.formatFloatingPointValue(fee.nativeValue).value }}
+        {{
+          fee.nativeValue
+            ? $filters.formatFloatingPointValue(fee.nativeValue).value
+            : '~'
+        }}
         <span>{{ fee.nativeSymbol }}</span>
       </p>
     </div>
 
-    <div class="send-fee-select__arrow">
-      <div class="send-fee-select__time">
+    <div v-if="etaText || !readonly" class="send-fee-select__arrow">
+      <div v-if="etaText" class="send-fee-select__time">
         <time-icon />
-        <span>{{ FeeDescriptions[selected].eta }}</span>
+        <span>{{ etaText }}</span>
       </div>
-      <switch-arrow />
+      <switch-arrow v-if="!readonly" />
     </div>
-  </a>
+  </component>
 </template>
 
 <script setup lang="ts">
-import { PropType } from 'vue';
+import { computed, PropType } from 'vue';
 import SwitchArrow from '@action/icons/header/switch_arrow.vue';
 import TimeIcon from '@action/icons/fee/time-icon.vue';
 import { GasFeeInfo, GasPriceTypes } from '@/providers/common/types';
-import { FeeDescriptions } from '@/providers/ethereum/libs/transaction/gas-utils';
+import { FeeDescriptions } from '@/providers/common/libs/fee-descriptions';
 
 const emit = defineEmits<{
   (e: 'openPopup'): void;
 }>();
 
-defineProps({
+const props = defineProps({
   fee: {
-    type: Object as PropType<GasFeeInfo>,
-    default: () => {
-      return {};
-    },
+    type: Object as PropType<Partial<GasFeeInfo>>,
+    default: () => ({}),
   },
   selected: {
     type: String as PropType<GasPriceTypes>,
@@ -49,10 +52,26 @@ defineProps({
   },
   inSwap: {
     type: Boolean,
-    default: () => {
-      return false;
-    },
+    default: false,
   },
+  /** Show the fee only: no arrow, not clickable (networks with a single fee tier). */
+  readonly: {
+    type: Boolean,
+    default: false,
+  },
+  /**
+   * Fixed confirmation time to show. When left out, a selectable fee shows the
+   * selected tier's ETA and a read-only fee shows none.
+   */
+  eta: {
+    type: String,
+    default: undefined,
+  },
+});
+
+const etaText = computed(() => {
+  if (props.eta !== undefined) return props.eta;
+  return props.readonly ? '' : FeeDescriptions[props.selected].eta;
 });
 </script>
 
@@ -88,6 +107,16 @@ defineProps({
   &.swap {
     margin: 0 0 8px 0;
     width: 100%;
+  }
+
+  &.readonly {
+    cursor: default;
+
+    &:hover {
+      border-color: rgba(98, 126, 234, 0.15);
+      background: @white;
+      box-shadow: 0 2px 8px rgba(98, 126, 234, 0.06);
+    }
   }
 
   &__value {

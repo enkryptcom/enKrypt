@@ -52,8 +52,9 @@
             :in-swap="true"
             @open-popup="toggleSelectFee"
           />
-          <send-fee-display
+          <send-fee-select
             v-else
+            readonly
             :fee="gasCostValues[selectedFee]"
             :in-swap="true"
           />
@@ -116,7 +117,6 @@ import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import BestOfferError from './components/swap-best-offer-block/components/best-offer-error.vue';
 import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
-import SendFeeDisplay from '@action/modules/send/components/send-fee-display.vue';
 import TransactionFeeView from '@action/modules/send/components/transaction-fee/index.vue';
 import SwapLooking from '../../components/swap-loading/index.vue';
 import { SWAP_LOADING } from '../../types';

@@ -70,6 +70,7 @@
 
       <send-fee-select
         v-if="!edWarn"
+        readonly
         :fee="fee ?? { nativeSymbol: props.network.currencyName }"
       />
 
@@ -111,13 +112,13 @@ import SendFromContactsList from '@action/modules/send/components/send-from-cont
 import SendTokenSelect from '@action/modules/send/components/send-token-select.vue';
 import AssetsSelectList from '@action/modules/send/components/assets-select-list/index.vue';
 import SendInputAmount from '@action/modules/send/components/send-input-amount.vue';
-import SendFeeSelect from './components/send-fee-select.vue';
+import SendFeeSelect from '@action/modules/send/components/send-fee-select.vue';
 import SendAlert from './components/send-alert.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import SubstrateApi from '@/providers/polkadot/libs/api';
 import { ApiPromise } from '@polkadot/api';
 import { AccountsHeaderData } from '@action/types/account';
-import { GasFeeInfo } from '@/providers/ethereum/ui/types';
+import { GasFeeInfo } from '@/providers/common/types';
 import { SubstrateNetwork } from '../../types/substrate-network';
 import { toBN } from 'web3-utils';
 import {

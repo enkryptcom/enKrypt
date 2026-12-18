@@ -5,6 +5,7 @@ import rsk from '../../networks/rsk';
 import rskTestnet from '../../networks/rsk-testnet';
 import { FeeHistoryResult } from 'web3-eth';
 import { FormattedFeeHistory } from './types';
+import { FeeDescriptions } from '@/providers/common/libs/fee-descriptions';
 
 const MED_CONST = 21428571428.571;
 const MED_MULTIPLIER = 1.0714285714286;
@@ -156,28 +157,6 @@ const getBaseFeeBasedOnType = (
     default:
       return baseFeeBN;
   }
-};
-const FeeDescriptions = {
-  [GasPriceTypes.ECONOMY]: {
-    title: 'Economy',
-    description: 'Will likely go through unless activity increases',
-    eta: '5 mins',
-  },
-  [GasPriceTypes.REGULAR]: {
-    title: 'Recommended',
-    description: 'Will reliably go through in most scenarios',
-    eta: '2 mins',
-  },
-  [GasPriceTypes.FAST]: {
-    title: 'Higher priority',
-    description: 'Will go through even if there is a sudden activity increase',
-    eta: '1 mins',
-  },
-  [GasPriceTypes.FASTEST]: {
-    title: 'Highest priority',
-    description: 'Will go through, fast, in 99.99% of the cases',
-    eta: '30 secs',
-  },
 };
 const collectiveGasConfig = {
   [rsk.chainID]: {
