@@ -62,7 +62,7 @@
                 {{ item.isNegative ? '-' : '' }}
                 {{
                   $filters.formatFloatingPointValue(
-                    fromBase(item.change.toString(), item.decimals),
+                    fromBase(item.change, item.decimals),
                   ).value
                 }}
                 <span>{{ item.symbol }}</span>
@@ -73,6 +73,15 @@
               </p>
             </div>
           </div>
+        </div>
+
+        <div
+          v-for="warning in txWarnings"
+          :key="`${warning.kind}-${warning.contract}`"
+          class="provider-verify-transaction__error"
+        >
+          <alert-icon />
+          <p>{{ warningMessage(warning) }}</p>
         </div>
 
         <div v-if="!decodedTx" class="provider-verify-transaction__error">
@@ -153,7 +162,10 @@ import {
 } from '@solana/web3.js';
 import { SolSignTransactionRequest } from './types';
 import bs58 from 'bs58';
-import DecodeTransaction, { DecodedTxResponseType } from './libs/decode-tx';
+import DecodeTransaction, {
+  DecodedTxResponseType,
+  DecodedTxWarning,
+} from './libs/decode-tx';
 import { TransactionSigner } from './libs/signer';
 import { NATIVE_TOKEN_ADDRESS } from '@/providers/ethereum/libs/common';
 import getPrioritizationFees from './libs/get-priority-fees';
@@ -166,6 +178,19 @@ const marketdata = new MarketData();
 const activityState = new ActivityState();
 const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
 const decodedTx = ref<DecodedTxResponseType[] | null>([]);
+const txWarnings = ref<DecodedTxWarning[]>([]);
+const warningMessage = (warning: DecodedTxWarning): string => {
+  switch (warning.kind) {
+    case 'owner-changed':
+      return `Warning: This transaction gives control of your ${warning.symbol} token account to another address. You will lose the tokens in it.`;
+    case 'delegate-approved':
+      return `Warning: This transaction allows another address to spend your ${warning.symbol} tokens.`;
+    default: {
+      const _exhaustive: never = warning.kind;
+      return _exhaustive;
+    }
+  }
+};
 const errorMsg = ref('');
 const account = ref<EnkryptAccount>({
   name: '',
@@ -264,8 +289,9 @@ onBeforeMount(async () => {
     network.value as SolanaNetwork,
     TxType.value,
   )
-    .then(vals => {
-      decodedTx.value = vals;
+    .then(decoded => {
+      decodedTx.value = decoded ? decoded.balanceChanges : null;
+      txWarnings.value = decoded ? decoded.warnings : [];
     })
     .finally(() => (isProcessing.value = false));
 });
@@ -325,7 +351,7 @@ const approve = async () => {
           price: toData ? toData.price : '0',
         },
         type: ActivityType.transaction,
-        value: toData ? toData.change.toString() : '0',
+        value: toData ? toData.change : '0',
         transactionHash: bs58.encode(TransactionHash!),
       };
       txActivity.to =

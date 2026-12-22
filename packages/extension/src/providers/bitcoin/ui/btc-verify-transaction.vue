@@ -78,6 +78,16 @@
           <alert-icon />
           <p>You don't have enough balance for this transaction</p>
         </div>
+        <div
+          v-if="isSighashUnsupported"
+          class="provider-verify-transaction__error"
+        >
+          <alert-icon />
+          <p>
+            This request asks for a signature that would let the recipients and
+            amounts be changed after you sign. Enkrypt can't sign it.
+          </p>
+        </div>
       </div>
       <div class="provider-verify-transaction__message">
         <JsonTreeView
@@ -108,14 +118,19 @@
       <base-button
         title="Sign"
         :click="approve"
-        :disabled="isProcessing || !hasEnoughBalance || isPreLoading"
+        :disabled="
+          isProcessing ||
+          !hasEnoughBalance ||
+          isPreLoading ||
+          isSighashUnsupported
+        "
       />
     </template>
   </common-popup>
 </template>
 
 <script setup lang="ts">
-import { ref, ComponentPublicInstance, onBeforeMount } from 'vue';
+import { ref, shallowRef, ComponentPublicInstance, onBeforeMount } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
@@ -133,6 +148,7 @@ import MarketData from '@/libs/market-data';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { PSBTSigner } from './libs/signer';
+import { hasUnsupportedSighash, signPsbtInputs } from '../libs/sign-psbt';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { GasPriceTypes } from '@/providers/common/types';
 import { SignPSBTOptions } from '../types';
@@ -171,7 +187,8 @@ const Options = ref<ProviderRequestOptions>({
   tabId: 0,
 });
 const selectedFee = ref<GasPriceTypes>(GasPriceTypes.ECONOMY);
-const PSBT = ref<Psbt | null>(null);
+// Not deeply reactive: a Psbt keeps private state and is only ever replaced whole.
+const PSBT = shallowRef<Psbt | null>(null);
 
 defineExpose({ providerVerifyTransactionScrollRef });
 
@@ -267,6 +284,10 @@ const psbtJSON = computed(() => {
   });
   return JSON.stringify(val);
 });
+const isSighashUnsupported = computed(() => {
+  if (!PSBT.value) return false;
+  return hasUnsupportedSighash(PSBT.value, hexToBuffer(account.value.address));
+});
 const hasEnoughBalance = computed(() => {
   if (!PSBT.value) return false;
   return toBN(TokenBalance.value).gte(toBN(getTotalIn.value));
@@ -299,18 +320,11 @@ const approve = async () => {
   isProcessing.value = true;
   const signer = PSBTSigner(account.value, network.value as BitcoinNetwork);
   try {
-    for (let i = 0; i < PSBT.value!.data.inputs.length; i++) {
-      if (PSBT.value!.inputHasPubkey(i, hexToBuffer(account.value.address))) {
-        await PSBT.value!.signInputAsync(
-          i,
-          signer,
-          PSBT.value!.data.inputs[i].sighashType
-            ? [PSBT.value!.data.inputs[i].sighashType!]
-            : undefined,
-        );
-        if (psbtOptions.value.autoFinalized) PSBT.value!.finalizeInput(i);
-      }
-    }
+    await signPsbtInputs({
+      psbt: PSBT.value!,
+      signer,
+      autoFinalized: psbtOptions.value.autoFinalized,
+    });
     trackSendEvents(SendEventType.SendAPIComplete, {
       network: network.value.name,
     });

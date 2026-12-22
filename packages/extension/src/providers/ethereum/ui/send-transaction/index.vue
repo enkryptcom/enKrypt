@@ -183,7 +183,7 @@ import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import { parseCurrency } from '@/ui/action/utils/filters';
-import { isWalletRestricted } from '@/libs/utils/screening';
+import { useWalletScreening } from '@action/composables/wallet-screening';
 
 const props = defineProps({
   network: {
@@ -220,7 +220,7 @@ const accountAssets = ref<Erc20Token[]>([]);
 const selectedAsset = ref<Erc20Token | Partial<Erc20Token>>(loadingAsset);
 const amount = ref<string>('');
 const isEstimateValid = ref(true);
-const isRestricted = ref(false);
+const { isRestricted, isCleared, screenAddress } = useWalletScreening();
 const hasValidDecimals = computed(() => {
   return isValidDecimals(sendAmount.value, selectedAsset.value.decimals!);
 });
@@ -310,6 +310,7 @@ const nativeBalance = computed(() => {
 
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
+  screenAddress(addressFrom.value);
   fetchAssets().then(setBaseCosts);
 });
 
@@ -595,7 +596,7 @@ const sendButtonTitle = computed(() => {
 });
 
 const isValidSend = computed<boolean>(() => {
-  if (isRestricted.value) return false;
+  if (!isCleared.value) return false;
   if (!isInputsValid.value) return false;
   if (nativeBalanceAfterTransactionInBaseUnits.value.isNeg()) return false;
   if (!isEstimateValid.value) return false;
@@ -729,7 +730,7 @@ const selectAccountFrom = (account: string) => {
   addressFrom.value = account;
   isOpenSelectContactFrom.value = false;
   fetchAssets();
-  isWalletRestricted(account).then(res => (isRestricted.value = res));
+  screenAddress(account);
 };
 
 const selectAccountTo = (account: string) => {
@@ -769,6 +770,7 @@ const selectFee = (type: GasPriceTypes) => {
 const recentlySentAddresses = new RecentlySentAddressesState();
 
 const sendAction = async () => {
+  if (await screenAddress(addressFrom.value)) return;
   await recentlySentAddresses.addRecentlySentAddress(
     props.network,
     addressTo.value,
