@@ -83,7 +83,7 @@
     </template>
 
     <template #button-right>
-      <base-button :disabled="isRestricted" title="Connect" :click="connect" />
+      <base-button :disabled="!isCleared" title="Connect" :click="connect" />
     </template>
   </common-popup>
 </template>
@@ -108,13 +108,13 @@ import { fromBase } from '@enkryptcom/utils';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '../types';
 import AccountState from '../libs/accounts-state';
-import { isWalletRestricted } from '@/libs/utils/screening';
+import { useWalletScreening } from '@action/composables/wallet-screening';
 
 const windowPromise = WindowPromiseHandler(1);
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
 const identicon = ref<string>('');
 const displayAddress = ref<string>('');
-const isRestricted = ref(false);
+const { isRestricted, isCleared, screenAddress } = useWalletScreening();
 const accountHeaderData = ref<AccountsHeaderData>({
   activeAccounts: [],
   inactiveAccounts: [],
@@ -149,9 +149,7 @@ onBeforeMount(async () => {
     activeBalances: accounts.map(() => '~'),
     inactiveAccounts: [],
   };
-  isWalletRestricted(displayAddress.value).then(res => {
-    isRestricted.value = res;
-  });
+  screenAddress(displayAddress.value);
   try {
     const api = await network.value.api();
     const activeBalancePromises = accountHeaderData.value.activeAccounts.map(
@@ -177,6 +175,9 @@ const decline = async () => {
 };
 
 const connect = async () => {
+  // The button is only enabled once the address is cleared; check again here
+  // so the connection can't be approved through any other path.
+  if (await screenAddress(displayAddress.value)) return;
   const { Resolve } = await windowPromise;
   const accountState = new AccountState();
   await accountState.addApprovedAddress(
@@ -195,9 +196,7 @@ const toggleAccounts = () => {
 const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   accountHeaderData.value.selectedAccount = newAccount;
   displayAddress.value = network.value.displayAddress(newAccount.address);
-  isWalletRestricted(displayAddress.value).then(res => {
-    isRestricted.value = res;
-  });
+  screenAddress(displayAddress.value);
   identicon.value = network.value.identicon(newAccount.address);
 };
 </script>

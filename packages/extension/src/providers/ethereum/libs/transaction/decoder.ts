@@ -10,6 +10,17 @@ import { bufferToHex } from '@enkryptcom/utils';
 import type EvmApi from '../api';
 import MarketData from '@/libs/market-data';
 import { EthereumRawInfo } from '@/types/activity';
+import { isHexStrict, numberToHex, toBN } from 'web3-utils';
+
+/**
+ * Dapps can encode the same amount in several ways (0x0, 0x00, 0x0000),
+ * so compare amounts through one canonical form instead of the raw string.
+ */
+const toCanonicalValue = (value: string | undefined): string => {
+  if (!value || value === '0x') return '0x0';
+  return isHexStrict(value) ? numberToHex(toBN(value)) : value;
+};
+
 const decodeTx = async (
   tx: EthereumTransaction | EthereumRawInfo,
   network: EvmNetwork,
@@ -17,7 +28,7 @@ const decodeTx = async (
   const isContractCreation = tx.to ? false : true;
   let tokenTo = tx.to || null;
   let tokenName: string = network.currencyName;
-  let tokenValue: string = tx.value && tx.value != '0x' ? tx.value : '0x0';
+  let tokenValue: string = toCanonicalValue(tx.value);
   let tokenDecimals: number = network.decimals;
   let tokenImage: string = network.icon;
   let tokenSymbol: string = network.currencyName;
