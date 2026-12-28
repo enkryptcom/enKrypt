@@ -3,8 +3,9 @@ import { sendToWindow } from '@/libs/messenger/extension';
 import PersistentEvents from '@/libs/persistent-events';
 import TabInfo from '@/libs/utils/tab-info';
 import Providers from '@/providers';
-import { BaseFiroWallet } from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
+import { clearLegacyFiroStorage } from '@/providers/bitcoin/libs/firo-wallet/session-storage';
 import {
+  Destination,
   InternalMethods,
   InternalOnMessageResponse,
   Message,
@@ -33,7 +34,6 @@ import { ExternalMessageOptions, ProviderType, TabProviderType } from './types';
 
 class BackgroundHandler {
   #keyring: KeyRingBase;
-  #wallet: BaseFiroWallet;
   #tabProviders: TabProviderType;
   #providers: ProviderType;
   #persistentEvents: PersistentEvents;
@@ -43,7 +43,6 @@ class BackgroundHandler {
 
   constructor() {
     this.#keyring = new KeyRingBase();
-    this.#wallet = new BaseFiroWallet();
     this.#persistentEvents = new PersistentEvents();
     this.#domainState = new DomainState();
     this.#settingsState = new SettingsState();
@@ -62,6 +61,9 @@ class BackgroundHandler {
     });
   }
   async init(): Promise<void> {
+    await clearLegacyFiroStorage().catch(() => {
+      console.error('Failed to clear legacy Firo storage');
+    });
     await handlePersistentEvents.bind(this)();
     const enkryptSettings = await this.#settingsState.getEnkryptSettings();
     if (!enkryptSettings.installedTimestamp) {
@@ -176,10 +178,17 @@ class BackgroundHandler {
         return getEthereumPubKey(this.#keyring, message);
       case InternalMethods.ethereumDecrypt:
         return ethereumDecrypt(this.#keyring, message);
+      case InternalMethods.getSparkSpendKey:
+        if (msg.sender.context !== Destination.popup) {
+          return {
+            error: getCustomError('Spark key requires the wallet popup'),
+          };
+        }
+        return this.#keyring
+          .getSparkSpendKey()
+          .then(key => ({ result: JSON.stringify(key) }))
+          .catch(error => ({ error: getCustomError(error.message) }));
       case InternalMethods.unlock:
-        const password = message?.params?.[0] as string;
-        const mnemonic = await this.#keyring.getSavedMnemonic(password);
-        this.#wallet.setSecret(mnemonic);
         return unlock(this.#keyring, message);
       case InternalMethods.lock:
         return lock(this.#keyring);

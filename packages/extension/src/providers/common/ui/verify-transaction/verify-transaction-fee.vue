@@ -5,7 +5,11 @@
       {{ $filters.parseCurrency(fee.fiatValue) }}
     </p>
     <p class="verify-transaction-fee__crypto">
-      {{ $filters.formatFloatingPointValue(fee.nativeValue).value }}
+      {{
+        exact
+          ? fee.nativeValue
+          : $filters.formatFloatingPointValue(fee.nativeValue).value
+      }}
       <span>{{ fee.nativeSymbol }}</span>
     </p>
   </div>
@@ -16,6 +20,7 @@ import { PropType } from 'vue';
 import { GasFeeInfo } from '@/providers/common/types';
 
 defineProps({
+  exact: Boolean,
   fee: {
     type: Object as PropType<GasFeeInfo>,
     default: () => {

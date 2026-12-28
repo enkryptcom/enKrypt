@@ -14,9 +14,10 @@
       </p>
 
       <div v-if="network.name === NetworkNames.Firo">
-        <div v-show="!!sparkAccount" class="deposit__tabs">
+        <div class="deposit__tabs">
           <button
             :class="activeTab === 'spark' && 'deposit__tabs-active'"
+            :disabled="!sparkAccount?.defaultAddress"
             @click="setActiveTab('spark')"
           >
             Spark address
@@ -29,6 +30,9 @@
           </button>
         </div>
 
+        <p v-if="activeTab === 'spark' && !sparkAccount?.defaultAddress">
+          Spark address unavailable
+        </p>
         <div v-if="activeTab === 'transparent'">
           <div class="deposit__code">
             <qrcode-vue
@@ -68,7 +72,7 @@
           </div>
         </div>
 
-        <div v-if="activeTab === 'spark' && !!sparkAccount">
+        <div v-if="activeTab === 'spark' && sparkAccount?.defaultAddress">
           <div class="deposit__code">
             <qrcode-vue
               :value="NetworkNames.Firo + ':' + sparkAccount?.defaultAddress"
@@ -86,7 +90,7 @@
 
             <a
               class="deposit__account-copy"
-              @click="copy(sparkAccount?.defaultAddress ?? '')"
+              @click="copy(sparkAccount.defaultAddress)"
             >
               <CopyIcon /><span>copy</span>
             </a>

@@ -32,6 +32,8 @@ export interface VerifyTransactionParams {
   gasPriceType: GasPriceTypes;
   TxInfo: string;
   mnemonic?: string;
+  isMax?: boolean;
+  isAnonymize?: boolean;
 }
 
 export interface SignerTransactionOptions {

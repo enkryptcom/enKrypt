@@ -1,9 +1,14 @@
 import { DB_DATA_KEYS, IndexedDBHelper } from '@action/db/indexedDB';
 import { BaseFiroWallet } from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
 import type { AnonymitySetMetaModel } from '@/providers/bitcoin/libs/electrum-client/abstract-electrum';
-import { differenceSets } from '@action/utils/set-utils';
 import { getSetsFromDb } from '@/libs/utils/updateAndSync/getSetsFromDb';
-import { syncTagsOnce } from '@/libs/utils/updateAndSync/updateTagsSet';
+import { fetchTagUpdates } from '@/libs/utils/updateAndSync/updateTagsSet';
+
+export type SparkSyncState = {
+  revision: string;
+  pendingScan: boolean;
+  tip: { height: number; hex: string };
+};
 
 export type StoredAnonymitySet = {
   coins: string[][];
@@ -11,228 +16,178 @@ export type StoredAnonymitySet = {
   setHash: string;
 };
 
-export type StoredCoin = {
-  coin: string[];
-  setId?: number;
-  tag?: string;
-};
-
-export type CoinSetUpdateResult = {
-  setId: number;
-  blockHash: string;
-  setHash: string;
-  newCoins: string[][];
-  containsMyCoins: boolean;
-  matchedCoins: string[][];
-};
-
 export type CoinSetSyncOptions = {
   intervalMs?: number;
-  onUpdate?: (results: CoinSetUpdateResult[]) => void | Promise<void>;
-  onMyCoinDetected?: (result: CoinSetUpdateResult) => void;
+  onUpdate?: (setsChanged: boolean) => void | Promise<void>;
   onError?: (error: unknown) => void;
-  onComplete?: () => void;
 };
 
 const wallet = new BaseFiroWallet();
 const db = new IndexedDBHelper();
 
-const getMyCoinHashes = async (): Promise<Set<string>> => {
-  try {
-    const myCoins = await db.readData<StoredCoin[]>(DB_DATA_KEYS.myCoins);
-    if (!Array.isArray(myCoins)) {
-      return new Set();
-    }
-    return new Set(
-      myCoins
-        .map(entry => entry?.coin?.[0])
-        .filter(
-          (hash): hash is string => typeof hash === 'string' && hash.length > 0,
-        ),
-    );
-  } catch (error) {
-    console.warn(
-      'updateCoinSet:getMyCoinHashes',
-      'Failed to read myCoins',
-      error,
-    );
-    return new Set();
-  }
-};
-
-const fetchNewCoinsForSet = async (
+const fetchCoinsForSet = async (
   setId: number,
   meta: AnonymitySetMetaModel,
-  localSet: StoredAnonymitySet | undefined,
-): Promise<{ coins: string[][]; isFullReplacement: boolean }> => {
-  const localCoinsCount = localSet?.coins?.length ?? 0;
+  local?: StoredAnonymitySet,
+) => {
+  const sector = async (start: number, end: number) => {
+    const { coins } = await wallet.fetchAnonymitySetSector(
+      setId,
+      meta.blockHash,
+      start,
+      end,
+    );
+    if (
+      !Array.isArray(coins) ||
+      coins.length !== end - start ||
+      coins.some(
+        coin =>
+          !Array.isArray(coin) ||
+          typeof coin[0] !== 'string' ||
+          !coin[0] ||
+          typeof coin[1] !== 'string' ||
+          !coin[1] ||
+          typeof coin[2] !== 'string',
+      )
+    ) {
+      throw new Error('Incomplete Spark anonymity set');
+    }
+    return coins;
+  };
 
-  console.log('===>>>localCoinsCount', localCoinsCount);
-
-  console.log('===>>>Meta for set', meta, localCoinsCount);
-
-  if (!localSet || meta.size <= localCoinsCount) {
-    const [firstChunk, secondChunk] = await Promise.all([
-      wallet.fetchAnonymitySetSector(
-        setId,
-        meta.blockHash,
-        0,
-        Math.floor(meta.size / 2),
-      ),
-      wallet.fetchAnonymitySetSector(
-        setId,
-        meta.blockHash,
-        Math.floor(meta.size / 2),
-        meta.size,
-      ),
-    ]);
-    const coins = [...firstChunk.coins, ...secondChunk.coins];
-    return { coins, isFullReplacement: true };
+  // Newest coins come first. Check the boundary before reusing the tail.
+  if (local?.coins.length && meta.size > local.coins.length) {
+    const count = meta.size - local.coins.length;
+    const prefix = await sector(0, count + 1);
+    if (prefix[count]?.every((value, i) => value === local.coins[0]?.[i])) {
+      return prefix.slice(0, count).concat(local.coins);
+    }
   }
-
-  const sector = await wallet.fetchAnonymitySetSector(
-    setId,
-    meta.blockHash,
-    0,
-    meta.size - localCoinsCount,
-  );
-
-  const coins = sector.coins ?? [];
-  return { coins, isFullReplacement: false };
+  const middle = Math.floor(meta.size / 2);
+  if (!middle) return sector(0, meta.size);
+  const chunks = await Promise.all([
+    sector(0, middle),
+    sector(middle, meta.size),
+  ]);
+  return chunks.flat();
 };
 
-export const syncCoinSetsOnce = async (): Promise<CoinSetUpdateResult[]> => {
-  const [remoteMetas, localSets, myCoinHashes] = await Promise.all([
+export const syncCoinSetsOnce = async (): Promise<boolean> => {
+  const [previous, resetId, tip] = await Promise.all([
+    db.readData<SparkSyncState | undefined>(DB_DATA_KEYS.sparkSync),
+    db.readData<string | undefined>(DB_DATA_KEYS.resetId),
+    wallet.getTipHeader(),
+  ]);
+  // A reorg can re-include the overlapping transaction. Only reuse a
+  // prefix or tail when the previous tip still belongs to this chain.
+  const oldTip = previous?.tip;
+  const canAppend =
+    !!oldTip &&
+    (tip.height === oldTip.height
+      ? tip.hex === oldTip.hex
+      : tip.height > oldTip.height &&
+        (await wallet.getBlockHeader(oldTip.height).catch(() => null)) ===
+          oldTip.hex);
+  const [remoteMetas, localSets, tags] = await Promise.all([
     wallet.getAllSparkAnonymitySetMeta(),
     getSetsFromDb(),
-    getMyCoinHashes(),
-    syncTagsOnce(),
+    fetchTagUpdates(canAppend),
   ]);
 
-  if (!Array.isArray(remoteMetas) || remoteMetas.length === 0) {
-    return [];
+  if (!Array.isArray(remoteMetas) || !remoteMetas.length) {
+    throw new Error('Missing Spark anonymity sets');
   }
 
-  const updatesList = await Promise.all(
-    remoteMetas.map(async (remoteMeta, index) => {
-      const setId = index + 1;
-      const localSet = localSets[index];
-
-      const hasLocalSet = Boolean(localSet);
-      const localCoinCount = localSet?.coins?.length ?? 0;
-
-      if (hasLocalSet) {
-        const hashesMatch = remoteMeta.setHash === localSet!.setHash;
-        const sizesMatch = remoteMeta.size === localCoinCount;
-
-        if (hashesMatch && sizesMatch) {
-          return null;
-        }
+  const sets = await Promise.all(
+    remoteMetas.map(async (meta, index) => {
+      if (
+        !Number.isSafeInteger(meta.size) ||
+        meta.size <= 0 ||
+        !meta.blockHash ||
+        typeof meta.setHash !== 'string'
+      ) {
+        throw new Error('Invalid Spark anonymity set metadata');
+      }
+      // Rebuild once when upgrading an unverified cache.
+      const local = oldTip ? localSets[index] : undefined;
+      if (
+        local?.setHash === meta.setHash &&
+        local.blockHash === meta.blockHash &&
+        local.coins.length === meta.size
+      ) {
+        return local;
       }
 
-      const { coins: newCoins, isFullReplacement } = await fetchNewCoinsForSet(
-        setId,
-        remoteMeta,
-        localSet,
-      ).catch(error => {
-        console.warn('syncCoinSetsOnce:fetchNewCoinsForSet', error);
-        return { coins: [], isFullReplacement: false };
-      });
-
-      if (!newCoins.length) {
-        return null;
-      }
-
-      const updatedCoinsSet = differenceSets(
-        new Set(localSets?.[index]?.coins ?? []),
-        new Set(newCoins),
+      const coins = await fetchCoinsForSet(
+        index + 1,
+        meta,
+        canAppend ? local : undefined,
       );
-
-      localSets[index] = {
-        blockHash: remoteMeta.blockHash,
-        setHash: remoteMeta.setHash,
-        coins: [...updatedCoinsSet, ...(localSets?.[index]?.coins ?? [])],
-      };
-
-      if (!localSets[index] || isFullReplacement) {
-        await db.saveData(DB_DATA_KEYS.sets, localSets);
-      } else {
-        // await db.appendSetData(DB_DATA_KEYS.sets, index, {
-        //   ...localSets[index],
-        // });
+      if (new Set(coins.map(coin => coin[0])).size !== meta.size) {
+        throw new Error('Duplicate Spark coins in anonymity set');
       }
-
-      const matchedCoins = newCoins.filter(coin =>
-        myCoinHashes.has(coin?.[0] ?? ''),
-      );
-
-      return {
-        setId,
-        blockHash: remoteMeta.blockHash,
-        setHash: remoteMeta.setHash,
-        newCoins,
-        containsMyCoins: matchedCoins.length > 0,
-        matchedCoins,
-      };
+      return { blockHash: meta.blockHash, setHash: meta.setHash, coins };
     }),
   );
 
-  return updatesList.filter(Boolean) as CoinSetUpdateResult[];
+  const changed = sets.findIndex((set, index) => set !== localSets[index]);
+  const setsChanged = changed >= 0 || sets.length !== localSets.length;
+  // Another tab may have downloaded a set and closed before scanning it.
+  if (!setsChanged && !tags && previous) return previous.pendingScan;
+
+  const latest = await wallet.getTipHeader();
+  if (latest.hex !== tip.hex || latest.height !== tip.height)
+    throw new Error('Spark chain tip changed during download');
+
+  await db.updateMany(
+    [
+      DB_DATA_KEYS.sparkSync,
+      DB_DATA_KEYS.resetId,
+      DB_DATA_KEYS.lastCheckedSetIndex,
+    ],
+    (state?: SparkSyncState, reset?: string, cursor: number = 0) => {
+      if (resetId !== reset || previous?.revision !== state?.revision)
+        throw new Error('Spark sync changed during download');
+      const first = changed < 0 ? sets.length - 1 : changed;
+      return {
+        [DB_DATA_KEYS.sparkSync]: {
+          revision: crypto.randomUUID(),
+          pendingScan: setsChanged || !!state?.pendingScan,
+          tip,
+        },
+        ...(tags && { [DB_DATA_KEYS.usedCoinsTags]: tags }),
+        ...(setsChanged && {
+          [DB_DATA_KEYS.sets]: sets,
+          [DB_DATA_KEYS.lastCheckedSetIndex]:
+            Number.isInteger(cursor) && cursor >= 0
+              ? Math.min(cursor, first)
+              : 0,
+        }),
+      };
+    },
+  );
+  return setsChanged || !!previous?.pendingScan;
 };
 
 export const startCoinSetSync = (options?: CoinSetSyncOptions) => {
   const intervalMs = options?.intervalMs ?? 60_000;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let isRunning = false;
-  let hasCompletedOnce = false;
-
-  const fireCompleteOnce = () => {
-    if (!hasCompletedOnce) {
-      hasCompletedOnce = true;
-      options?.onComplete?.();
-    }
-  };
-
-  const scheduleNext = () => {
-    if (stopped) return;
-    timer = setTimeout(run, intervalMs);
-  };
 
   const run = async () => {
-    if (isRunning) {
-      scheduleNext();
-      return;
-    }
-
-    isRunning = true;
     try {
-      const updates = await syncCoinSetsOnce();
-
-      if (updates.length) {
-        await options?.onUpdate?.(updates);
-
-        updates
-          .filter(update => update.containsMyCoins)
-          .forEach(update => options?.onMyCoinDetected?.(update));
-      }
-
-      fireCompleteOnce();
+      const changed = await syncCoinSetsOnce();
+      if (!stopped) await options?.onUpdate?.(changed);
     } catch (error) {
-      options?.onError?.(error);
+      if (!stopped) options?.onError?.(error);
     } finally {
-      isRunning = false;
-      scheduleNext();
+      if (!stopped) timer = setTimeout(run, intervalMs);
     }
   };
 
   run();
-
   return () => {
     stopped = true;
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
+    if (timer) clearTimeout(timer);
   };
 };

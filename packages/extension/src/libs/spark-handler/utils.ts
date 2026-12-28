@@ -1,3 +1,13 @@
+// If the change output would be dust, its entire value goes to the fee.
+export const getMintChange = (
+  remaining: number,
+  feeWithChange: number,
+  dust: number,
+) => {
+  const change = remaining - feeWithChange;
+  return change >= dust ? change : 0;
+};
+
 export const numberToReversedHex = (num: number) => {
   let hex = num.toString(16);
 

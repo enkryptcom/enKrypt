@@ -25,11 +25,11 @@
       class="lock-screen-forgot__input"
       :value="reset"
       :autofocus="true"
-      @update:value="resetChanged"
+      @update:value="reset = $event"
     />
 
     <base-button
-      title="Reset wallet"
+      :title="resetFailed ? 'Reset failed. Try again' : 'Reset wallet'"
       :click="resetAction"
       :red="true"
       class="lock-screen-forgot__reset"
@@ -43,38 +43,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 import BaseInput from '@action/components/base-input/index.vue';
-import KeyRingBase from '@/libs/keyring/keyring';
-import openOnboard from '@/libs/utils/open-onboard';
-import { IndexedDBHelper } from '@action/db/indexedDB';
+import { useResetWallet } from '@action/composables/reset-wallet';
 
-const db = new IndexedDBHelper();
-
-const reset = ref('');
-const isProcessing = ref(false);
 defineEmits<{
   (e: 'toggle:forgot'): void;
 }>();
 
-const resetChanged = (newVal: string) => {
-  reset.value = newVal;
-};
-
-const isDisabled = computed(() => {
-  return reset.value !== 'Reset' || isProcessing.value;
-});
-
-const resetAction = async () => {
-  isProcessing.value = true;
-  const keyring = new KeyRingBase();
-  await keyring.reset();
-  await db.resetDB();
-  openOnboard();
-};
+const { reset, resetFailed, isDisabled, resetAction } = useResetWallet();
 </script>
 
 <style lang="less">

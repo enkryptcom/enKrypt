@@ -19,9 +19,6 @@ app.onUnmount(() => {
   firoElectrum.disconnect();
 });
 
-firoElectrum.connectMain().then(() => {
-  app.use(router).use(Vue3Lottie, { name: 'vue3lottie' }).use(pinia);
-
-  app.config.globalProperties.$filters = filters;
-  app.mount('#app');
-});
+app.use(router).use(Vue3Lottie, { name: 'vue3lottie' }).use(pinia);
+app.config.globalProperties.$filters = filters;
+app.mount('#app');

@@ -83,8 +83,11 @@ const address = computed({
   set: value => emit('update:inputAddress', value),
 });
 
-watch(btcAddress, async () => {
-  isValidSparkAddress.value = await isSparkAddress(btcAddress.value);
+watch(btcAddress, async address => {
+  isValidSparkAddress.value = false;
+  if (!address) return;
+  const valid = await isSparkAddress(address);
+  if (btcAddress.value === address) isValidSparkAddress.value = valid;
 });
 
 const changeFocus = (val: FocusEvent) => {

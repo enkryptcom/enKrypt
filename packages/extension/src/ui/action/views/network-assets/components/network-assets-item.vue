@@ -16,7 +16,11 @@
             </h4>
           </tooltip>
           <p class="asset-item__balance">
-            {{ token.balanceTotal || token.balancef }}
+            {{
+              token.balanceTotal
+                ? $filters.formatFloatingPointValue(token.balanceTotal).value
+                : token.balancef
+            }}
             <span v-if="token.symbol.length <= 6" class="asset-item__symbol">
               {{ token.symbol }}
             </span>

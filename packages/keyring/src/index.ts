@@ -23,12 +23,13 @@ import { MassaSigner } from "@enkryptcom/signer-massa";
 import assert from "assert";
 import configs from "./configs";
 import { pathParser } from "./utils";
-import * as bip32 from "bip32";
 
 class KeyRing {
   #storage: Storage;
 
   #isLocked: boolean;
+
+  #lockVersion = 0;
 
   #signers: { [key in SignerType]: SignerInterface };
 
@@ -95,13 +96,18 @@ class KeyRing {
     return false;
   }
 
+  // Encryption uses a fresh salt on every initialization, even when the
+  // same mnemonic is restored. No extra persistent identifier is needed.
+  async getWalletVersion(): Promise<string | undefined> {
+    const encrypted = await this.#storage.get(
+      configs.STORAGE_KEYS.ENCRYPTED_MNEMONIC,
+    );
+    return encrypted?.salt;
+  }
+
   #resetTimeout(): void {
     clearTimeout(this.#autoLock);
-    this.#autoLock = setTimeout(() => {
-      this.#mnemonic = null;
-      this.#isLocked = true;
-      this.#privkeys = {};
-    }, this.autoLockTime);
+    this.#autoLock = setTimeout(() => this.lock(), this.autoLockTime);
   }
 
   async #getPathIndex(basePath: string): Promise<number> {
@@ -134,10 +140,13 @@ class KeyRing {
   }
 
   async unlockMnemonic(password: string): Promise<void> {
+    const version = this.#lockVersion;
     await Promise.all([
       this.#getMnemonic(password),
       this.#getPrivateKeys(password),
     ]).then((results) => {
+      // A lock or reset while decrypting supersedes this unlock request.
+      assert(version === this.#lockVersion, Errors.KeyringErrors.Locked);
       [this.#mnemonic, this.#privkeys] = results;
       this.#isLocked = false;
       if (this.autoLockTime !== 0) {
@@ -199,24 +208,17 @@ class KeyRing {
     await this.#storage.set(configs.STORAGE_KEYS.PATH_INDEXES, pathIndexes);
   }
 
-  async getPrivateKey(seed: Buffer) {
-    const basePath = "m/44'/136'/0'/6/1";
-
-    const root = bip32.fromSeed(seed);
-    const child = root.derivePath(basePath);
-
-    const privateKey = child!.privateKey!.toString("hex");
-
-    return { pk: privateKey };
-  }
-
-  async getSavedMnemonic(password: string) {
-    const encrypted = await this.#storage.get(
-      configs.STORAGE_KEYS.ENCRYPTED_MNEMONIC,
+  // Spark uses a single fixed child key. Background sync must not refresh
+  // the auto-lock timer or release a key if the wallet locked during derivation.
+  async getSparkSpendKey(): Promise<string> {
+    assert(!this.#isLocked, Errors.KeyringErrors.Locked);
+    const mnemonic = this.#mnemonic;
+    const key = await this.#signers[SignerType.secp256k1btc].generate(
+      mnemonic,
+      "m/44'/136'/0'/6/1",
     );
-    assert(encrypted, Errors.KeyringErrors.NotInitialized);
-    const decryptedEntropy = await decrypt(encrypted, password);
-    return entropyToMnemonic(decryptedEntropy);
+    assert(this.#mnemonic === mnemonic, Errors.KeyringErrors.Locked);
+    return key.privateKey;
   }
 
   async sign(msgHash: string, options: SignOptions): Promise<string> {
@@ -401,6 +403,7 @@ class KeyRing {
   }
 
   lock(): void {
+    this.#lockVersion += 1;
     clearTimeout(this.#autoLock);
     this.#mnemonic = null;
     this.#privkeys = {};

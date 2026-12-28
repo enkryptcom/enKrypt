@@ -1,7 +1,8 @@
 import { BitcoinNetworkInfo, HaskoinUnspentType } from '../types';
 import { address as BTCAddress } from 'bitcoinjs-lib';
-import { GasPriceTypes } from '@/providers/common/types';
-import { fromBase } from '@enkryptcom/utils';
+import { type BNType, GasPriceTypes } from '@/providers/common/types';
+import { toBN } from 'web3-utils';
+import { fromBase, toBase } from '@enkryptcom/utils';
 import BigNumber from 'bignumber.js';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { BTCTxInfo } from '../ui/types';
@@ -14,7 +15,7 @@ export const isSparkAddress = async (
   const wasm = await wasmInstance.getInstance();
 
   if (!wasm) {
-    console.log('Wasm not loaded');
+    console.debug('Wasm not loaded');
     return false;
   }
 
@@ -72,22 +73,27 @@ const getTxInfo = (
   return txInfo;
 };
 
+export const isDustChange = (
+  change: BNType,
+  network: Pick<BitcoinNetwork, 'dust' | 'decimals'>,
+) =>
+  change.gtn(0) &&
+  change.lt(toBN(toBase(network.dust.toString(), network.decimals)));
+
 const getGasCostValues = async (
   network: BitcoinNetwork,
-  byteSize: number,
+  sizeOrFee: number | ((rate: number) => number),
   nativeVal = '0',
   decimals: number,
   currencyName: string,
 ) => {
   const fees = await network.feeHandler();
-  const gasVals = {
-    [GasPriceTypes.FASTEST]: (byteSize * fees.FASTEST).toString(),
-    [GasPriceTypes.FAST]: (byteSize * fees.FAST).toString(),
-    [GasPriceTypes.REGULAR]: (byteSize * fees.REGULAR).toString(),
-    [GasPriceTypes.ECONOMY]: (byteSize * fees.ECONOMY).toString(),
-  };
+  const fee =
+    typeof sizeOrFee === 'number'
+      ? (rate: number) => sizeOrFee * rate
+      : sizeOrFee;
   const getConvertedVal = (type: GasPriceTypes) =>
-    fromBase(gasVals[type], decimals);
+    fromBase(fee(fees[type]).toString(), decimals);
 
   const gasCostValues = {
     [GasPriceTypes.ECONOMY]: {

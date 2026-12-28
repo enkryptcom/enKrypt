@@ -2,7 +2,7 @@ import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { SignerTransactionOptions, SignerMessageOptions } from '../types';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import { hexToBuffer, bufferToHex } from '@enkryptcom/utils';
-import { Psbt, Transaction, Signer } from 'bitcoinjs-lib';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
 import { Psbt as FPsbt, Transaction as FTransaction } from 'bitcoinjs-lib-firo';
 import { BitcoinNetwork, PaymentType } from '../../types/bitcoin-network';
 import { EnkryptAccount, HWwalletType } from '@enkryptcom/types';
@@ -14,28 +14,7 @@ import {
 import { magicHash, toCompact } from '../../libs/sign-message-utils';
 import HWwallet from '@enkryptcom/hw-wallets';
 import type BitcoinAPI from '@/providers/bitcoin/libs/api';
-import { BaseFiroWallet } from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
-
-const PSBTSigner = (account: EnkryptAccount, network: BitcoinNetwork) => {
-  return {
-    publicKey: hexToBuffer(account.address),
-    network: network.networkInfo,
-    sign: (hash: Buffer): Promise<Buffer> => {
-      return sendUsingInternalMessengers({
-        method: InternalMethods.sign,
-        params: [bufferToHex(hash), account],
-      }).then(res => {
-        if (res.error) {
-          return Promise.reject({
-            error: res.error,
-          });
-        } else {
-          return hexToBuffer(JSON.parse(res.result!)).subarray(0, 64);
-        }
-      });
-    },
-  };
-};
+import { PSBTSigner } from '../../libs/psbt-signer';
 
 const TransactionSigner = async (
   options: SignerTransactionOptions,
@@ -105,62 +84,33 @@ const TransactionSigner = async (
 const FiroTransactionSigner = async (
   options: SignerTransactionOptions,
 ): Promise<FTransaction> => {
-  const { network, payload } = options;
-  const wallet = new BaseFiroWallet();
-  const address2Check = await wallet.getTransactionsAddresses();
-  const addressKeyPairMapping =
-    await wallet.getAddressKeyPairMapping(address2Check);
+  const { account, network, payload } = options;
+  const address = network.displayAddress(account.address);
+  if (
+    !payload.inputs.length ||
+    payload.inputs.some(u => u.address !== address)
+  ) {
+    throw new Error('Firo inputs must belong to the selected account');
+  }
 
   const tx = new FPsbt({
     network: network.networkInfo,
     maximumFeeRate: network.networkInfo.maxFeeRate,
   });
-
-  const allInputs = payload.inputs.map(u => {
-    const res: {
-      hash: string;
-      index: number;
-      witnessUtxo?: { script: Buffer; value: number };
-      nonWitnessUtxo?: Buffer;
-      address: string;
-    } = {
-      hash: u.hash,
-      index: u.index,
-      address: u.address,
-    };
-    res.nonWitnessUtxo = Buffer.from(u.raw, 'hex');
-    return res;
-  });
-
-  allInputs.forEach(input =>
+  payload.inputs.forEach(input =>
     tx.addInput({
       hash: input.hash,
       index: input.index,
-      nonWitnessUtxo: input.nonWitnessUtxo,
+      nonWitnessUtxo: Buffer.from(input.raw, 'hex'),
     }),
   );
   payload.outputs.forEach(output => tx.addOutput(output));
 
-  allInputs.forEach((input, i) => {
-    const keyPair = addressKeyPairMapping[input.address];
-    const Signer = {
-      sign: (hash: Uint8Array) => {
-        return Buffer.from(keyPair.sign(hash));
-      },
-      publicKey: Buffer.from(keyPair.publicKey),
-    } as unknown as Signer;
-
-    tx.signInput(i, Signer);
-    // @ts-ignore
-    tx.validateSignaturesOfInput(i);
-  });
-
-  // if (!tx.validateSignaturesOfAllInputs(validator)) {
-  //   throw new Error('Error: Some inputs were not signed!');
-  // }
-
+  await tx.signAllInputsAsync(PSBTSigner(account, network));
+  if (!tx.validateSignaturesOfAllInputs()) {
+    throw new Error('Invalid Firo input signature');
+  }
   tx.finalizeAllInputs();
-  // @ts-ignore
   return tx.extractTransaction();
 };
 

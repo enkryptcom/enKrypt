@@ -32,8 +32,13 @@
           />
           <verify-transaction-amount v-if="!isNft" :token="txData.toToken" />
           <verify-transaction-nft v-if="isNft" :item="txData.NFTData!" />
-          <verify-transaction-fee :fee="txData.gasFee" />
-          {{ errorMsg }}
+          <verify-transaction-fee
+            :fee="txData.gasFee"
+            :exact="network.name === NetworkNames.Firo"
+          />
+          <p v-if="errorMsg" class="verify-transaction__error">
+            {{ errorMsg }}
+          </p>
         </div>
       </custom-scrollbar>
 
@@ -53,7 +58,7 @@
           <base-button
             title="Confirm and send"
             :click="sendAction"
-            :disabled="isProcessing"
+            :disabled="isProcessing || broadcastPending"
           />
         </div>
       </div>
@@ -97,9 +102,11 @@ import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
 import { trackSendEvents } from '@/libs/metrics';
+import { FiroBroadcastPendingError } from '@/providers/bitcoin/libs/firo-broadcast-errors';
 import { SendEventType } from '@/libs/metrics/types';
 import RateState from '@/libs/rate-state';
 import { useRateStore } from '@action/store/rate-store';
+import { ensureFiroSecrets } from '@action/utils/firo-secrets-guard';
 
 /** -------------------
  * Rate
@@ -117,6 +124,7 @@ const txData: VerifyTransactionParams = JSON.parse(
 );
 const isNft = ref(txData.isNFT);
 const isProcessing = ref(false);
+const broadcastPending = ref(false);
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
 const isSendDone = ref(false);
 const account = ref<EnkryptAccount>();
@@ -139,8 +147,13 @@ const close = () => {
   }
 };
 
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const sendAction = async () => {
+  if (isProcessing.value || broadcastPending.value) return;
   isProcessing.value = true;
+  errorMsg.value = '';
   trackSendEvents(SendEventType.SendApprove, {
     network: network.value.name,
   });
@@ -217,21 +230,34 @@ const sendAction = async () => {
         }
       })
       .catch(error => {
-        trackSendEvents(SendEventType.SendFailed, {
-          network: network.value.name,
-          error: error.message,
-        });
-        txActivity.status = ActivityStatus.failed;
+        if (error instanceof FiroBroadcastPendingError) {
+          broadcastPending.value = true;
+          txActivity.transactionHash = error.txid;
+        } else {
+          trackSendEvents(SendEventType.SendFailed, {
+            network: network.value.name,
+            error: error.message,
+          });
+          txActivity.status = ActivityStatus.failed;
+        }
         activityState.addActivities([txActivity], {
-          address: txData.fromAddress,
+          address:
+            network.value.name === NetworkNames.Firo
+              ? txActivity.from
+              : txData.fromAddress,
           network: network.value.name,
         });
-        console.error('ERROR', error);
+        isProcessing.value = false;
+        errorMsg.value = getErrorMessage(error);
       });
   } catch (error) {
+    // PSBT signing can mask a lock as "No inputs were signed".
+    const unlocked =
+      network.value.name !== NetworkNames.Firo || (await ensureFiroSecrets());
     isProcessing.value = false;
+    if (!unlocked) return;
     console.error('error', error);
-    errorMsg.value = JSON.stringify(error);
+    errorMsg.value = getErrorMessage(error);
   }
 };
 
@@ -332,6 +358,18 @@ const isHasScroll = () => {
       margin: 0;
       margin-bottom: 56px;
     }
+  }
+
+  &__error {
+    font-style: normal;
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0.25px;
+    color: @error;
+    margin: 0;
+    padding: 12px 16px;
+    word-break: break-word;
   }
 
   &__buttons {

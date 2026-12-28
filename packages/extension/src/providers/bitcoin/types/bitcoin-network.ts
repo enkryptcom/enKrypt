@@ -28,7 +28,7 @@ const privateBalanceResolvers: Record<string, PrivateBalanceResolver> = {
   FIRO: calculateCurrentSparkBalance,
 };
 
-const getFormattedBalanceTotal = async ({
+const getBalanceTotal = async ({
   networkName,
   publicBalance,
   decimals,
@@ -40,13 +40,15 @@ const getFormattedBalanceTotal = async ({
   const resolvePrivateBalance = privateBalanceResolvers[networkName.toUpperCase()];
   if (!resolvePrivateBalance) return '';
 
-  const privateBalance = await resolvePrivateBalance();
+  // A failed private scan must not hide the transparent account.
+  const privateBalance = await resolvePrivateBalance().catch(() => null);
+  if (privateBalance === null) return '';
   const privateBalanceFormatted = fromBase(privateBalance, decimals);
   const totalBalance = new BigNumber(publicBalance)
     .plus(privateBalanceFormatted)
     .toString();
 
-  return formatFloatingPointValue(totalBalance).value;
+  return totalBalance;
 };
 
 export enum PaymentType {
@@ -145,7 +147,9 @@ export class BitcoinNetwork extends BaseNetwork {
   }
 
   public async getAllTokenInfo(pubkey: string): Promise<AssetsType[]> {
-    const balance = await (await this.api()).getBalance(pubkey);
+    const api = await this.api();
+    const balance = await api.getBalance(pubkey);
+
     let marketData: (CoinGeckoTokenMarket | null)[] = [];
     if (this.coingeckoID) {
       const market = new MarketData();
@@ -155,7 +159,7 @@ export class BitcoinNetwork extends BaseNetwork {
     const usdBalance = new BigNumber(userBalance).times(
       marketData[0]?.current_price ?? 0,
     );
-    const balanceTotal = await getFormattedBalanceTotal({
+    const balanceTotal = await getBalanceTotal({
       networkName: this.currencyName,
       publicBalance: userBalance,
       decimals: this.decimals,

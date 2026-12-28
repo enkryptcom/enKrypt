@@ -24,3 +24,17 @@ describe("Keyring locking tests", () => {
     },
   );
 });
+
+it(
+  "does not reopen a wallet locked during authentication",
+  { timeout: 20_000 },
+  async () => {
+    const storage = new Storage("keyring", { storage: new MemoryStorage() });
+    const keyring = new KeyRing(storage);
+    await keyring.init("password");
+    const pending = keyring.unlockMnemonic("password");
+    keyring.lock();
+    await expect(pending).rejects.toThrow();
+    expect(keyring.isLocked()).toBe(true);
+  },
+);

@@ -1,6 +1,7 @@
 // https://github.com/jlopp/bitcoin-transaction-size-calculator/blob/master/index.html
 
 import { toBN } from 'web3-utils';
+import { getMintChange } from '@/libs/spark-handler/utils';
 import { PaymentType } from '../../types/bitcoin-network';
 
 enum InputScriptType {
@@ -234,6 +235,27 @@ const calculateSize = (
     txWeight,
   };
 };
+// The bundled Spark WASM emits a fixed 311-byte mint script for an empty
+// memo. Match prepareMint's upper bound for a signed P2PKH input (41+108).
+// Confirmation measures the actual mint before signing.
+export const estimateMintFee = (
+  inputs: number,
+  remaining: number,
+  dust: number,
+) => {
+  const size =
+    getTxOverheadVBytes(InputScriptType.P2PKH, inputs, 1) +
+    inputs * (41 + 108) +
+    (8 + 3 + 311); // value, compact script length, mint script
+  return (rate: number) => {
+    const minimum = size * rate;
+    // Max and unaffordable amounts need the minimum one-output fee.
+    if (remaining <= minimum) return minimum;
+    const feeWithChange = minimum + P2PKH_OUT_SIZE * rate;
+    return remaining - getMintChange(remaining, feeWithChange, dust);
+  };
+};
+
 const calculateSizeBasedOnType = (
   numInputs: number,
   numOutputs: number,

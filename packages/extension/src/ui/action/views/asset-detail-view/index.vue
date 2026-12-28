@@ -56,7 +56,9 @@
         </div>
         <div class="asset-detail-view__balance-amount">
           <span class="asset-detail-view__balance-value">{{
-            token.balanceTotal || token.balancef
+            token.balanceTotal
+              ? $filters.formatFloatingPointValue(token.balanceTotal).value
+              : token.balancef
           }}</span>
           <span class="asset-detail-view__balance-symbol">{{
             token.symbol
