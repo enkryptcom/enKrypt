@@ -20,5 +20,5 @@ export interface AccountsHeaderData {
   activeAccounts: EnkryptAccount[];
   inactiveAccounts: EnkryptAccount[];
   activeBalances: string[];
-  sparkAccount: SparkAccount | null;
+  sparkAccount?: SparkAccount | null;
 }

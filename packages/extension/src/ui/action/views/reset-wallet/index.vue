@@ -26,11 +26,11 @@
         placeholder="Type Reset"
         class="reset-wallet__input"
         :value="reset"
-        @update:value="resetChanged"
+        @update:value="reset = $event"
       />
 
       <base-button
-        title="Reset wallet"
+        :title="resetFailed ? 'Reset failed. Try again' : 'Reset wallet'"
         :click="resetAction"
         :red="true"
         :disabled="isDisabled"
@@ -40,42 +40,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
 import SettingsInnerHeader from '@action/views/settings/components/settings-inner-header.vue';
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import BaseInput from '@action/components/base-input/index.vue';
-import KeyRingBase from '@/libs/keyring/keyring';
-import openOnboard from '@/libs/utils/open-onboard';
-import { IndexedDBHelper } from '@action/db/indexedDB';
+import { useResetWallet } from '@action/composables/reset-wallet';
 
-const db = new IndexedDBHelper();
-
-const emit = defineEmits<{
-  (e: 'action:lock'): void;
-}>();
-
-const reset = ref('');
-const isProcessing = ref(false);
-
-const resetChanged = (newVal: string) => {
-  reset.value = newVal;
-};
-
-const isDisabled = computed(() => {
-  return reset.value !== 'Reset' || isProcessing.value;
-});
-
-const resetAction = async () => {
-  isProcessing.value = true;
-  const keyring = new KeyRingBase();
-  await keyring.reset();
-  await db.resetDB();
-  emit('action:lock');
-  openOnboard().then(() => {
-    window.close();
-  });
-};
+const { reset, resetFailed, isDisabled, resetAction } = useResetWallet();
 </script>
 
 <style lang="less">

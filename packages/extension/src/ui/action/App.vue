@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <a v-if="walletCleared" href="onboard.html" target="_blank">Set up wallet</a>
+  <div v-else>
     <div
       :class="['app', 'restricted-container', 'expanded']"
       v-if="isAddressRestricted.isRestricted || geoRestricted"
@@ -50,9 +51,11 @@
           <transition :name="transitionName" mode="out-in">
             <component
               :is="Component"
-              :key="route.fullPath"
+              :key="route.name === 'lock-screen' ? lockVersion : route.fullPath"
               :is-coin-syncing="isCoinFetchPending"
               :is-tag-syncing="isTagFetchPending"
+              :is-sync-failed="isSyncFailed"
+              :spark-history-version="sparkHistoryVersion"
               :network="currentNetwork"
               :subnetwork="currentSubNetwork"
               :account-info="accountHeaderData"
@@ -101,6 +104,7 @@
 import DomainState from '@/libs/domain-state';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
+import { lockBackgroundKeyring } from '@/libs/messenger/internal-messenger';
 import { BuyEventType, NetworkChangeEvents } from '@/libs/metrics/types';
 import RateState from '@/libs/rate-state';
 import {
@@ -108,9 +112,9 @@ import {
   getOtherSigners,
 } from '@/libs/utils/accounts';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
+import { createAsyncLock } from '@/libs/utils/async-mutex';
 import openOnboard from '@/libs/utils/open-onboard';
 import BTCAccountState from '@/providers/bitcoin/libs/accounts-state';
-import { BaseFiroWallet } from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
 import EVMAccountState from '@/providers/ethereum/libs/accounts-state';
 import { MessageMethod } from '@/providers/ethereum/types';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
@@ -118,21 +122,22 @@ import { MessageMethod as KadenaMessageMethod } from '@/providers/kadena/types';
 import SolAccountState from '@/providers/solana/libs/accounts-state';
 import { BaseNetwork } from '@/types/base-network';
 import { InternalMethods } from '@/types/messenger';
-import { DB_DATA_KEYS, IndexedDBHelper } from '@action/db/indexedDB';
 import { EnkryptAccount, NetworkNames } from '@enkryptcom/types';
 import { fromBase } from '@enkryptcom/utils';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Browser from 'webextension-polyfill';
 import AccountsHeader from './components/accounts-header/index.vue';
 import AppMenu from './components/app-menu/index.vue';
 import NetworkMenu from './components/network-menu/index.vue';
 import Restricted from './views/restricted/index.vue';
-import { AccountsHeaderData, SparkAccount } from './types/account';
+import { AccountsHeaderData } from './types/account';
 import AddNetwork from './views/add-network/index.vue';
 import ModalNewVersion from './views/modal-new-version/index.vue';
 import ModalRate from './views/modal-rate/index.vue';
 import Settings from './views/settings/index.vue';
+import { firoElectrum } from '@/providers/bitcoin/libs/electrum-client/electrum-client';
+import { resettingWallet, walletCleared } from '@action/composables/reset-wallet';
 import { useSynchronizeSparkState } from '@action/composables/synchronize-spark-state';
 import ModalUpdates from './views/updates/index.vue';
 import { EnkryptProviderEventMethods, ProviderName } from '@/types/provider';
@@ -152,8 +157,6 @@ import { useUpdateActivityState } from '@action/composables/update-activity-stat
 import { getSparkAddress } from '@action/composables/get-spark-address';
 import { calculateCurrentSparkBalance } from '@/libs/utils/updateAndSync/calculateCurrentSparkBalance';
 
-const wallet = new BaseFiroWallet();
-const db = new IndexedDBHelper();
 const domainState = new DomainState();
 const rateState = new RateState();
 const backupState = new BackupState();
@@ -188,26 +191,44 @@ const isAddressRestricted = ref<{ isRestricted: boolean; address: string }>({
   address: '',
 });
 
-const { sparkUnusedTxDetails, isCoinFetchPending, isTagFetchPending } =
-  useSynchronizeSparkState(currentNetwork, async () => {
-    if (accountHeaderData.value.sparkAccount) {
-      console.log('UPDATING BALANCE');
+const manuallyLocked = ref(false);
+// A fresh lock also discards any password still in the lock-screen form.
+const lockVersion = ref(0);
+const isLocked = computed(
+  () => manuallyLocked.value || route.name === 'lock-screen',
+);
+const syncNetwork = computed(() =>
+  isLocked.value || resettingWallet.value ? null : currentNetwork.value,
+);
 
-      const sparkBalance = await calculateCurrentSparkBalance();
+const { sparkUnusedTxDetails, isCoinFetchPending, isTagFetchPending, isSyncFailed } =
+  useSynchronizeSparkState(syncNetwork, async () => {
+    // Money sent to a public address only counts after it confirms; refresh the
+    // public balance with each sync so it shows without reopening the popup.
+    if (currentNetwork.value.name === NetworkNames.Firo) {
+      updateActiveBalances(
+        currentNetwork.value,
+        accountHeaderData.value.activeAccounts,
+      );
+    }
 
-      accountHeaderData.value = {
-        ...accountHeaderData.value,
-        sparkAccount: {
-          ...(accountHeaderData.value.sparkAccount ?? {}),
-          sparkBalance: {
-            availableBalance: sparkBalance || '0',
-          },
-        },
-      };
+    const account = accountHeaderData.value.sparkAccount;
+    if (account) {
+      account.sparkBalance.availableBalance =
+        await calculateCurrentSparkBalance();
+    } else if (currentNetwork.value.name === NetworkNames.Firo) {
+      await loadSparkAccountInfo(
+        currentNetwork.value,
+        accountHeaderData.value.selectedAccount?.address,
+      );
     }
   });
 
-useUpdateActivityState(currentNetwork, sparkUnusedTxDetails, accountHeaderData);
+const { sparkHistoryVersion } = useUpdateActivityState(
+  currentNetwork,
+  sparkUnusedTxDetails,
+  accountHeaderData,
+);
 
 /** -------------------
  * Rate
@@ -279,14 +300,18 @@ const isKeyRingLocked = async (): Promise<boolean> => {
 };
 
 const init = async () => {
-  const curNetwork = await domainState.getSelectedNetWork();
-  if (curNetwork) {
-    const savedNetwork = await getNetworkByName(curNetwork);
-    if (savedNetwork) setNetwork(savedNetwork);
-    else setNetwork(defaultNetwork);
-  } else {
-    setNetwork(defaultNetwork);
+  if (route.name === 'lock-screen') {
+    const version = lockVersion.value;
+    if ((await isKeyRingLocked()) || version !== lockVersion.value) {
+      isLoading.value = false;
+      return;
+    }
+    manuallyLocked.value = false;
   }
+  const request = networkRequestId;
+  const curNetwork = await domainState.getSelectedNetWork();
+  const savedNetwork = curNetwork && (await getNetworkByName(curNetwork));
+  if (request === networkRequestId) setNetwork(savedNetwork || defaultNetwork);
   await networksStore.setActiveNetworks();
   backupState.backup(true).catch(console.error);
   isLoading.value = false;
@@ -355,48 +380,71 @@ onMounted(async () => {
 
 const getSparkAccountState = async (network: BaseNetwork) => {
   if (network.name === NetworkNames.Firo) {
-    // TODO: check maybe redundand
-    const selectedAccount = accountHeaderData.value.selectedAccount;
-    const currentSelectedAddress = selectedAccount?.address;
+    // A mint or spend just moved public funds; without this the public
+    // balance stays stale until the popup is reopened.
+    updateActiveBalances(network, accountHeaderData.value.activeAccounts);
 
-    if (!currentSelectedAddress) {
-      return null;
-    }
-    const displayAddress = network.displayAddress(currentSelectedAddress);
-    const defaultAddress = await wallet.getSparkAddressAsync(displayAddress);
-    await db.waitInit();
-    const availableBalance = await calculateCurrentSparkBalance();
-    if (defaultAddress) {
-      accountHeaderData.value.sparkAccount = {
-        defaultAddress,
-        sparkBalance: { availableBalance },
-      };
-    }
+    await loadSparkAccountInfo(
+      network,
+      accountHeaderData.value.selectedAccount?.address,
+    );
   }
 };
 
+const loadSparkAccountInfo = async (
+  network: BaseNetwork,
+  selectedAddress?: string,
+) => {
+  if (network.name !== NetworkNames.Firo || !selectedAddress) return;
+  try {
+    const [defaultAddress, availableBalance] = await Promise.all([
+      getSparkAddress(network, selectedAddress),
+      calculateCurrentSparkBalance(),
+    ]);
+
+    if (
+      !defaultAddress ||
+      isLocked.value ||
+      currentNetwork.value.name !== NetworkNames.Firo ||
+      accountHeaderData.value.selectedAccount?.address !== selectedAddress
+    ) {
+      return;
+    }
+
+    accountHeaderData.value.sparkAccount = {
+      defaultAddress,
+      sparkBalance: { availableBalance },
+    };
+  } catch (error) {
+    console.error('Failed to load spark account info:', error);
+  }
+};
+
+const networkUpdates = createAsyncLock();
+let networkRequestId = 0;
 const setNetwork = async (network: BaseNetwork) => {
+  const request = ++networkRequestId;
+  const isCurrent = () =>
+    request === networkRequestId &&
+    !manuallyLocked.value &&
+    !resettingWallet.value &&
+    !walletCleared.value;
   trackNetwork(NetworkChangeEvents.NetworkChangePopup, {
     provider: network.provider,
     network: network.name,
   });
-  if (!network.subNetworks) {
-    currentSubNetwork.value = '';
-  }
-
   const activeAccounts = await getAccountsByNetworkName(network.name);
   const inactiveAccounts = await kr.getAccounts(
     getOtherSigners(network.signer),
   );
 
-  const sparkAccount = {} as SparkAccount;
-
-  const selectedAddress = await domainState.getSelectedAddress();
-
-  if (network.name === NetworkNames.Firo) {
-    /**
-     * Init spark account info
-     */
+  // Read the selection after earlier account writes finish, then keep the
+  // header initialization and provider publication in that same order.
+  await networkUpdates.run(async () => {
+    if (!isCurrent()) return;
+    const selectedAddress = await domainState.getSelectedAddress();
+    if (!isCurrent()) return;
+    if (!network.subNetworks) currentSubNetwork.value = '';
 
     let selectedAccount = activeAccounts[0];
     if (selectedAddress) {
@@ -404,50 +452,43 @@ const setNetwork = async (network: BaseNetwork) => {
       if (found) selectedAccount = found;
     }
 
-    const defaultAddress = await getSparkAddress(
-      network,
-      selectedAccount?.address,
-    );
+    accountHeaderData.value = {
+      activeAccounts,
+      inactiveAccounts,
+      selectedAccount,
+      activeBalances: activeAccounts.map(() => '~'),
+      sparkAccount: null,
+    };
 
-    await db.waitInit();
-    const availableBalance = await calculateCurrentSparkBalance();
+    if (network.name === NetworkNames.Firo) firoElectrum.initialize();
+    else if (currentNetwork.value.name === NetworkNames.Firo)
+      firoElectrum.disconnect();
 
-    if (defaultAddress) {
-      sparkAccount['defaultAddress'] = defaultAddress;
+    currentNetwork.value = network;
+    checkAddress(selectedAccount);
+    router.push({ name: 'assets', params: { id: network.name } });
+
+    if (network.name === NetworkNames.Firo) {
+      // Spark address derivation needs the WASM module and key material;
+      // fill it in after the UI is on screen instead of gating first paint.
+      loadSparkAccountInfo(network, selectedAccount?.address);
     }
-    sparkAccount['sparkBalance'] = { availableBalance };
-  }
+    const tabId = await domainState.getCurrentTabId();
+    if (isCurrent()) await publishNetwork(network, tabId);
+  });
+  if (isCurrent()) await updateActiveBalances(network, activeAccounts);
+};
 
-  let selectedAccount = activeAccounts[0];
-  if (selectedAddress) {
-    const found = activeAccounts.find(acc => acc.address === selectedAddress);
-    if (found) selectedAccount = found;
-  }
-
-  accountHeaderData.value = {
-    activeAccounts,
-    inactiveAccounts,
-    selectedAccount,
-    activeBalances: activeAccounts.map(() => '~'),
-    sparkAccount,
-  };
-
-  currentNetwork.value = network;
-  checkAddress(selectedAccount);
-  router.push({ name: 'assets', params: { id: network.name } });
-  const tabId = await domainState.getCurrentTabId();
+const publishNetwork = async (network: BaseNetwork, tabId: number) => {
   const curSavedNetwork = await domainState.getSelectedNetWork();
 
-  if (
-    curSavedNetwork !== network.name &&
-    (currentNetwork.value as EvmNetwork).chainID
-  ) {
+  if (curSavedNetwork !== network.name && (network as EvmNetwork).chainID) {
     await sendToBackgroundFromAction({
       message: JSON.stringify({
         method: InternalMethods.changeNetwork,
-        params: [currentNetwork.value.name],
+        params: [network.name],
       }),
-      provider: currentNetwork.value.provider,
+      provider: network.provider,
       tabId,
     });
     await sendToBackgroundFromAction({
@@ -456,18 +497,18 @@ const setNetwork = async (network: BaseNetwork) => {
         params: [
           {
             method: MessageMethod.changeChainId,
-            params: [(currentNetwork.value as EvmNetwork).chainID],
+            params: [(network as EvmNetwork).chainID],
           },
         ],
       }),
-      provider: currentNetwork.value.provider,
+      provider: network.provider,
       tabId,
     });
   }
 
   if (
     curSavedNetwork !== network.name &&
-    currentNetwork.value.provider === ProviderName.kadena
+    network.provider === ProviderName.kadena
   ) {
     await sendToBackgroundFromAction({
       message: JSON.stringify({
@@ -475,11 +516,11 @@ const setNetwork = async (network: BaseNetwork) => {
         params: [
           {
             method: KadenaMessageMethod.changeNetwork,
-            params: [currentNetwork.value.name],
+            params: [network.name],
           },
         ],
       }),
-      provider: currentNetwork.value.provider,
+      provider: network.provider,
       tabId,
     });
   }
@@ -494,44 +535,72 @@ const setNetwork = async (network: BaseNetwork) => {
         },
       ],
     }),
-    provider: currentNetwork.value.provider,
+    provider: network.provider,
     tabId,
   });
-  domainState.setSelectedNetwork(network.name);
+  await domainState.setSelectedNetwork(network.name);
+};
 
-  if (network.api) {
-    try {
-      const thisNetworkName = currentNetwork.value.name;
-      const api = await network.api();
-      const activeBalancePromises = activeAccounts.map(acc =>
-        api.getBalance(acc.address),
-      );
-      Promise.all(activeBalancePromises).then(balances => {
-        if (thisNetworkName === currentNetwork.value.name)
-          accountHeaderData.value.activeBalances = balances.map(bal =>
-            fromBase(bal, network.decimals),
-          );
-      });
-    } catch (e) {
-      console.error(e);
-    }
+let balanceRequestId = 0;
+const updateActiveBalances = async (
+  network: BaseNetwork,
+  activeAccounts: EnkryptAccount[],
+) => {
+  const addresses = activeAccounts.map(account => account.address);
+  // Balances are positional, so a deletion or reorder invalidates the list.
+  const isCurrent = () => {
+    const accounts = accountHeaderData.value.activeAccounts;
+    return (
+      network.name === currentNetwork.value.name &&
+      addresses.length === accounts.length &&
+      addresses.every((address, i) => address === accounts[i]?.address)
+    );
+  };
+  if (!network.api || !isCurrent()) return;
+  const requestId = ++balanceRequestId;
+  try {
+    const api = await network.api();
+    const balances = await Promise.all(
+      addresses.map(address => api.getBalance(address)),
+    );
+    if (requestId !== balanceRequestId || !isCurrent()) return;
+    accountHeaderData.value.activeBalances = balances.map(bal =>
+      fromBase(bal, network.decimals),
+    );
+  } catch (e) {
+    console.error(e);
   }
 };
 
+let addressRequestId = 0;
 const checkAddress = async (activeAccount: EnkryptAccount) => {
+  const request = addressRequestId;
+  const networkRequest = networkRequestId;
+  const network = currentNetwork.value;
   isAddressRestricted.value = {
     isRestricted: false,
     address: '',
   };
   const isRestricted = await isWalletRestricted(
-    currentNetwork.value.displayAddress(activeAccount.address),
+    network.displayAddress(activeAccount.address),
   );
+  if (
+    request !== addressRequestId ||
+    networkRequest !== networkRequestId ||
+    manuallyLocked.value ||
+    resettingWallet.value ||
+    walletCleared.value ||
+    currentNetwork.value !== network ||
+    accountHeaderData.value.selectedAccount?.address !== activeAccount.address
+  )
+    return false;
   if (isRestricted) {
     isAddressRestricted.value = {
       isRestricted,
-      address: currentNetwork.value.displayAddress(activeAccount.address),
+      address: network.displayAddress(activeAccount.address),
     };
   }
+  return !isRestricted;
 };
 
 const onSelectedSubnetworkChange = async (id: string) => {
@@ -541,46 +610,56 @@ const onSelectedSubnetworkChange = async (id: string) => {
 };
 
 const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
-  const defaultAddress = await getSparkAddress(
-    currentNetwork,
-    newAccount.address,
-  );
-
-  if (defaultAddress && accountHeaderData.value.sparkAccount) {
-    accountHeaderData.value.sparkAccount['defaultAddress'] = defaultAddress;
-  }
-
+  const request = ++addressRequestId;
+  const networkRequest = networkRequestId;
+  const network = currentNetwork.value;
+  const isCurrent = () =>
+    request === addressRequestId &&
+    networkRequest === networkRequestId &&
+    !manuallyLocked.value &&
+    !resettingWallet.value &&
+    !walletCleared.value &&
+    network === currentNetwork.value &&
+    accountHeaderData.value.selectedAccount?.address === newAccount.address;
+  accountHeaderData.value.sparkAccount = null;
   accountHeaderData.value.selectedAccount = newAccount;
+  void loadSparkAccountInfo(network, newAccount.address);
 
-  await checkAddress(newAccount);
-  if (!isAddressRestricted.value.isRestricted) {
+  if (!(await checkAddress(newAccount))) return;
+  // Finish each storage write before another selection publishes. A late
+  // write must not overwrite the account chosen by a newer selection.
+  await networkUpdates.run(async () => {
+    if (!isCurrent()) return;
     const accountStates = {
       [ProviderName.ethereum]: EVMAccountState,
       [ProviderName.bitcoin]: BTCAccountState,
       [ProviderName.solana]: SolAccountState,
     };
-    if (Object.keys(accountStates).includes(currentNetwork.value.provider)) {
+    const { domain, tabId } = await domainState.getCurrentTabInfo();
+    if (!isCurrent()) return;
+    if (Object.keys(accountStates).includes(network.provider)) {
       const AccountState = new accountStates[
-        currentNetwork.value.provider as keyof typeof accountStates
+        network.provider as keyof typeof accountStates
       ]();
-      const domain = await domainState.getCurrentDomain();
-      AccountState.addApprovedAddress(newAccount.address, domain);
+      await AccountState.addApprovedAddress(newAccount.address, domain);
     }
+    if (!isCurrent()) return;
     await domainState.setSelectedAddress(newAccount.address);
+    if (!isCurrent()) return;
     await sendToBackgroundFromAction({
       message: JSON.stringify({
         method: InternalMethods.sendToTab,
         params: [
           {
             method: MessageMethod.changeAddress,
-            params: [currentNetwork.value.displayAddress(newAccount.address)],
+            params: [network.displayAddress(newAccount.address)],
           },
         ],
       }),
-      provider: currentNetwork.value.provider,
-      tabId: await domainState.getCurrentTabId(),
+      provider: network.provider,
+      tabId,
     });
-  }
+  });
 };
 const showNetworkMenu = computed(() => {
   const selected = route.params.id as string;
@@ -602,21 +681,33 @@ const switchToUnrestrictedAddress = () => {
   if (newAccount) onSelectedAddressChanged(newAccount);
 };
 
-const isLocked = computed(() => {
-  return route.name == 'lock-screen';
-});
-
 /** -------------------
  * Menu Actions
  * ------------------- */
 
+// Stop workers immediately in every action tab. A delayed network change
+// must not restart a scan before the lock screen has been unlocked.
+const locks = new BroadcastChannel('enkrypt-wallet-lock');
+const showLockScreen = () => {
+  lockVersion.value++;
+  networkRequestId++;
+  manuallyLocked.value = true;
+  accountHeaderData.value.sparkAccount = null;
+  router.replace({ name: 'lock-screen' });
+};
+locks.onmessage = showLockScreen;
+const removeLockGuard = router.beforeEach(
+  to => !manuallyLocked.value || to.name === 'lock-screen',
+);
+onUnmounted(() => {
+  removeLockGuard();
+  locks.close();
+});
+
 const lockAction = async () => {
-  sendToBackgroundFromAction({
-    message: JSON.stringify({ method: InternalMethods.lock }),
-    provider: currentNetwork.value.provider,
-    tabId: await domainState.getCurrentTabId(),
-  });
-  router.push({ name: 'lock-screen' });
+  await lockBackgroundKeyring();
+  locks.postMessage('lock');
+  showLockScreen();
 };
 </script>
 

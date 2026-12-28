@@ -1,22 +1,14 @@
-import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { SparkAccount } from '@/ui/action/types/account';
-import { BaseFiroWallet } from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
 import { wasmInstance } from '@/libs/utils/wasm-loader';
 
-export const getSpendKeyObj = async (wasm: WasmModule) => {
-  const wallet = new BaseFiroWallet();
-  const seed = await wallet.getSecret();
+export const getSpendKeyObj = async (wasm: WasmModule, keyData: Buffer) => {
+  if (keyData.length !== 32) throw new Error('Invalid Spark spend key');
   let keyDataPtr;
   let spendKeyObj;
   let spendKeyDataObj;
   try {
-    const keyring = new PublicKeyRing();
-
-    const { pk } = await keyring.getPrivateKey(seed);
-
-    const keyData = Buffer.from(pk, 'hex');
-
     keyDataPtr = wasm._malloc(keyData.length);
+    if (!keyDataPtr) throw new Error('Failed to allocate Spark key');
     wasm.HEAPU8.set(keyData, keyDataPtr);
 
     spendKeyDataObj = wasm.ccall(
@@ -43,13 +35,14 @@ export const getSpendKeyObj = async (wasm: WasmModule) => {
 
     return spendKeyObj;
   } catch (e) {
-    console.log(e);
+    console.debug(e);
     return 0;
   } finally {
     if (spendKeyDataObj && spendKeyDataObj !== 0) {
       wasm.ccall('js_freeSpendKeyData', null, ['number'], [spendKeyDataObj]);
     }
     if (keyDataPtr && keyDataPtr !== 0) {
+      wasm.HEAPU8.fill(0, keyDataPtr, keyDataPtr + keyData.length);
       wasm._free(keyDataPtr);
     }
   }
@@ -102,6 +95,7 @@ export const getIncomingViewKey = async (
 };
 
 export async function getSparkState(
+  spendKey: Buffer,
   diversifier = 1,
   isTestNetwork = false,
 ): Promise<Omit<SparkAccount, 'sparkBalance'> | undefined> {
@@ -114,7 +108,8 @@ export async function getSparkState(
 
   const is_test_network = isTestNetwork ? 1 : 0;
 
-  const spendKeyObj = await getSpendKeyObj(wasm);
+  const spendKeyObj = await getSpendKeyObj(wasm, spendKey);
+  if (!spendKeyObj) return;
 
   const { incomingViewKeyObj, fullViewKeyObj } = await getIncomingViewKey(
     wasm,

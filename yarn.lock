@@ -1798,13 +1798,13 @@ __metadata:
     concurrently: "npm:^9.2.1"
     cross-env: "npm:^10.1.0"
     echarts: "npm:^6.1.0"
-    ecpair: "npm:^3.0.0"
     electrum-client-browser: "npm:1.2.5"
     eslint: "npm:^9.39.4"
     eslint-plugin-vue: "npm:^10.9.1"
     ethereum-cryptography: "npm:^2.2.1"
     ethereumjs-abi: "npm:^0.6.8"
     eventemitter3: "npm:^5.0.4"
+    fake-indexeddb: "npm:6.2.9"
     fs-extra: "npm:^11.3.5"
     jdenticon: "npm:^3.3.0"
     jsdom: "npm:^29.1.1"
@@ -1912,7 +1912,7 @@ __metadata:
     "@typescript-eslint/eslint-plugin": "npm:^8.59.4"
     "@typescript-eslint/parser": "npm:^8.59.4"
     assert: "npm:^2.1.0"
-    bip32: "npm:2.0.6"
+    bip39: "npm:^3.1.0"
     eslint: "npm:^9.39.4"
     eslint-config-airbnb-base: "npm:^15.0.0"
     eslint-config-prettier: "npm:^10.1.8"
@@ -14591,7 +14591,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bip32@npm:2.0.6, bip32@npm:^2.0.4, bip32@npm:^2.0.6":
+"bip32@npm:^2.0.4, bip32@npm:^2.0.6":
   version: 2.0.6
   resolution: "bip32@npm:2.0.6"
   dependencies:
@@ -17675,17 +17675,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ecpair@npm:3.0.0-rc.0":
-  version: 3.0.0-rc.0
-  resolution: "ecpair@npm:3.0.0-rc.0"
-  dependencies:
-    uint8array-tools: "npm:^0.0.8"
-    valibot: "npm:^0.37.0"
-    wif: "npm:^5.0.0"
-  checksum: 10/107051ad442803540442afbba6f68388eabeb95a60c13154aa75d3c349919f5481bb315a0b3db96090e653f55e8130dc49c5916b2fb71dd7f1b7245836daf7ba
-  languageName: node
-  linkType: hard
-
 "ecpair@npm:^2.1.0":
   version: 2.1.0
   resolution: "ecpair@npm:2.1.0"
@@ -17694,17 +17683,6 @@ __metadata:
     typeforce: "npm:^1.18.0"
     wif: "npm:^2.0.6"
   checksum: 10/06a9dfe50ac4528e6f61ce709218baf3261b28ce2ae05273c590a1e9646481699e36df97ca1dbe5c0ffc91753da543b8778f4341db24dc6c74e9046fcb975b3e
-  languageName: node
-  linkType: hard
-
-"ecpair@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "ecpair@npm:3.0.0"
-  dependencies:
-    uint8array-tools: "npm:^0.0.8"
-    valibot: "npm:^0.37.0"
-    wif: "npm:^5.0.0"
-  checksum: 10/4deca80b35f96f974e0983d5aab169fe0ef4abe51ce0f6efbfe9e83afdb3278c87855d39134443eeec8847dc1b117e91552a57879779ec7d0e20c811146f86f1
   languageName: node
   linkType: hard
 
@@ -17868,7 +17846,6 @@ __metadata:
     "@commitlint/config-conventional": "npm:^20.5.3"
     "@swc/core": "npm:^1.15.40"
     concurrently: "npm:^9.2.1"
-    ecpair: "npm:3.0.0-rc.0"
     husky: "npm:^9.1.7"
     node-notifier: "npm:^10.0.1"
     nodemon: "npm:^3.1.14"
@@ -19265,6 +19242,13 @@ __metadata:
   version: 0.1.8
   resolution: "eyes@npm:0.1.8"
   checksum: 10/58480c1f4c8e80ae9d4147afa0e0cc3403e5a3d1fa9e0c17dd8418f87273762c40ab035919ed407f6ed0992086495b93ff7163eb2a1027f58ae70e3c847d6c08
+  languageName: node
+  linkType: hard
+
+"fake-indexeddb@npm:6.2.9":
+  version: 6.2.9
+  resolution: "fake-indexeddb@npm:6.2.9"
+  checksum: 10/bc9d76ef6d7cfdbdf5368b71c6457feed46269741979ef7a55e05b6188af1747f81fd2fb6506bb5662db9c883c546f4f96203a7cabd9f98ac436dda2db2a7b22
   languageName: node
   linkType: hard
 
@@ -30737,18 +30721,6 @@ __metadata:
   version: 3.0.1
   resolution: "v8-compile-cache-lib@npm:3.0.1"
   checksum: 10/88d3423a52b6aaf1836be779cab12f7016d47ad8430dffba6edf766695e6d90ad4adaa3d8eeb512cc05924f3e246c4a4ca51e089dccf4402caa536b5e5be8961
-  languageName: node
-  linkType: hard
-
-"valibot@npm:^0.37.0":
-  version: 0.37.0
-  resolution: "valibot@npm:0.37.0"
-  peerDependencies:
-    typescript: ">=5"
-  peerDependenciesMeta:
-    typescript:
-      optional: true
-  checksum: 10/c55132b60fa0e23b36327b263777065bfb5355dfb454393c39745659984950943ccbf5ff44010a28bcf4696200da29225af4515ac0e584e86554a8540628a579
   languageName: node
   linkType: hard
 

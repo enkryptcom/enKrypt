@@ -1,4 +1,5 @@
 import FiroElectrumClient from './firo-electrum-client';
+import { FiroElectrumUnavailableError } from '../firo-broadcast-errors';
 import {
   AnonymitySetMetaModel,
   FullTransactionModel,
@@ -14,7 +15,7 @@ import { getRandomItem } from '@/providers/bitcoin/libs/firo-wallet/utils';
 
 const networkInfo = {
   messagePrefix: '\x18Zcoin Signed Message:\n',
-  bech32: 'bc',
+  bech32: '', // Firo transparent addresses use Base58Check.
   bip32: {
     public: 0x0488b21e,
     private: 0x0488ade4,
@@ -37,23 +38,8 @@ const hardcodedPeers: Peer[] = [
   { host: 'electrumx03.firo.org', tcp: '50001', ssl: '50002' },
 ];
 
-/**
- * Returns random hardcoded electrum server guaranteed to work
- * at the time of writing.
- *
- * @returns {Promise<{tcp, host}|*>}
- */
-function getRandomHardcodedPeer(): Peer {
-  const hardcodedPeer = getRandomItem(hardcodedPeers);
-  if (hardcodedPeer) {
-    return hardcodedPeer;
-  }
-  throw new Error('No hardcoded electrum peers available');
-}
-
 export default class FiroElectrum {
   mainClient?: FiroElectrumClient = undefined;
-  wasConnectedAtLeastOnce = false;
 
   async getCoinIDs(coinHashes: string[]) {
     return this.mainClient
@@ -72,34 +58,25 @@ export default class FiroElectrum {
       });
   }
 
-  async connectMain() {
-    try {
-      const peer = getRandomHardcodedPeer();
-      this.mainClient = new FiroElectrumClient(peer.host, 50004, 'wss');
-
-      await this.mainClient.connect('enkrypt', '1.4');
-
-      this.wasConnectedAtLeastOnce = true;
-    } catch (e) {
-      this.mainClient = undefined;
-      console.error('electrum_wallet:connectMain', e);
-      if (!this.mainClient) {
-        console.warn('electrum_wallet:connectMain', 'retry');
-        setTimeout(() => {
-          this.connectMain();
-        }, 5000);
-      }
-    }
+  // The first request opens the socket using the shared reconnect promise.
+  initialize() {
+    this.mainClient ??= this.createClient();
   }
 
-  async disconnect() {
-    try {
-      await this.mainClient?.close();
+  private createClient(previous?: Peer): FiroElectrumClient {
+    const peer = getRandomItem(hardcodedPeers.filter(p => p !== previous));
+    if (!peer) throw new Error('No hardcoded electrum peers available');
+    const client = new FiroElectrumClient(peer.host, 50004, 'wss');
+    // Rotate only for a later request. Never replay a failed broadcast.
+    client.onConnectFailure = () => {
+      if (this.mainClient === client) this.mainClient = this.createClient(peer);
+    };
+    return client;
+  }
 
-      this.wasConnectedAtLeastOnce = false;
-    } catch (e) {
-      console.error('electrum_wallet:disconnect', e);
-    }
+  disconnect() {
+    this.mainClient?.close();
+    this.mainClient = undefined;
   }
 
   async getBalanceByAddress(address: string): Promise<any> {
@@ -271,6 +248,33 @@ export default class FiroElectrum {
     return bitcoin.address.toOutputScript(address, networkInfo).toString('hex');
   }
 
+  private async readTip(): Promise<{ height: number; hex: unknown }> {
+    const header = await this.mainClient?.request(
+      'blockchain.headers.subscribe',
+      [],
+    );
+    const height = Number(header?.height);
+    if (!Number.isInteger(height) || height <= 0) {
+      throw new Error('Could not read the current block height.');
+    }
+    return { height, hex: header.hex };
+  }
+
+  async getTipHeader() {
+    const { height, hex } = await this.readTip();
+    if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2}){80,}$/i.test(hex))
+      throw new Error('Could not read the current block header.');
+    return { height, hex };
+  }
+
+  async getBlockHeader(height: number): Promise<string> {
+    return this.mainClient!.request('blockchain.block.header', [height]);
+  }
+
+  async getTipHeight(): Promise<number> {
+    return (await this.readTip()).height;
+  }
+
   async getUnspentTransactionsByAddress(
     address: string,
   ): Promise<Omit<UnspentTxOutputModel, 'raw'>[]> {
@@ -313,12 +317,12 @@ export default class FiroElectrum {
 
   async multiGetUnspentTransactions(
     addresses: string[],
+    fetchRaw: boolean = true,
   ): Promise<UnspentTxOutputModel[]> {
-    const header = await this.mainClient?.request(
-      'blockchain.headers.subscribe',
-      [],
-    );
-    const tipHeight = header.height;
+    // Background and connection windows can fall back from Insight without
+    // mounting the action popup, which normally initializes the client.
+    this.initialize();
+    const tipHeight = await this.getTipHeight();
 
     const listUnspent = await Promise.all(
       addresses.map(async address => {
@@ -331,7 +335,6 @@ export default class FiroElectrum {
         const utxos = (await this.mainClient?.blockchain_scripthash_listunspent(
           reversedHashHex,
         )) as unknown as TransactionModel[];
-
         return utxos.map((u: any) => ({
           txid: u.tx_hash,
           vout: u.tx_pos,
@@ -347,6 +350,10 @@ export default class FiroElectrum {
 
     const filterred = listUnspent.filter(el => el.length > 0).flat();
 
+    if (!fetchRaw) {
+      return filterred.map(el => ({ ...el, raw: '' }));
+    }
+
     const rawTxs = await Promise.all(
       filterred.map(({ txid }) => this.getTxRaw(txid, false)),
     );
@@ -358,10 +365,10 @@ export default class FiroElectrum {
   }
 
   async broadcast(hex: string): Promise<string> {
-    const broadcast: string =
-      (await this.mainClient?.blockchain_transaction_broadcast(hex)) as string;
-
-    return broadcast;
+    if (!this.mainClient) {
+      throw new FiroElectrumUnavailableError('Electrum is disconnected');
+    }
+    return this.mainClient.blockchain_transaction_broadcast(hex);
   }
 
   async getLatestSetId(): Promise<number> {

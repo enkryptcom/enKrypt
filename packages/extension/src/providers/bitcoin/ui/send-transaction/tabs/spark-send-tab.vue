@@ -9,16 +9,15 @@
       @update:input-address="inputAddressTo"
     />
 
-    <send-token-select
-      v-if="isSendToken"
-      :token="availableAsset"
-    />
+    <send-token-select v-if="isSendToken" :token="availableAsset" />
 
     <send-input-amount
       v-if="isSendToken"
+      strict-decimal
       :amount="amount"
       :fiat-value="availableAsset.price"
       :has-enough-balance="!nativeBalanceAfterTransaction.isNeg()"
+      @paste="onAmountPaste"
       @update:input-amount="inputAmount"
       @update:input-set-max="setMaxValue"
     />
@@ -52,9 +51,7 @@
         <base-button
           title="Send"
           :click="sendAction"
-          :disabled="
-            !isInputsValid || isAddress(addressTo, network.networkInfo)
-          "
+          :disabled="!isInputsValid"
         />
       </div>
     </div>
@@ -80,8 +77,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { toBN } from 'web3-utils';
 import SendSparkAddressInput from '../components/send-spark-address-input.vue';
 import SendTokenSelect from '../components/send-token-select.vue';
-import { calculateCurrentSparkBalance } from '@/libs/utils/updateAndSync/calculateCurrentSparkBalance';
-import useAsyncComputed from '@action/composables/async-computed';
 
 const router = useRouter();
 const route = useRoute();
@@ -130,11 +125,10 @@ const isMaxSelected = ref<boolean>(false);
 const isValidAddress = ref<boolean>(false);
 
 watch(addressTo, async newAddress => {
-  if (!newAddress) {
-    isValidAddress.value = false;
-    return;
-  }
+  isValidAddress.value = false;
+  if (!newAddress) return;
   const sparkValid = await isSparkAddress(newAddress);
+  if (addressTo.value !== newAddress) return;
   isValidAddress.value =
     sparkValid || isAddress(newAddress, props.network.networkInfo);
 });
@@ -142,7 +136,7 @@ watch(addressTo, async newAddress => {
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
   emit('update:isLoadingAssets', false);
-  setAsset();
+  setAssetPrice();
 });
 
 const sendAmount = computed(() => {
@@ -150,21 +144,26 @@ const sendAmount = computed(() => {
   return '0';
 });
 
-const { value: nativeBalanceAfterTransaction } = useAsyncComputed(async () => {
-  if (availableAsset.value) {
-    const sparkBalance = await calculateCurrentSparkBalance();
+const spendableBalance = computed(
+  () => props.sparkAccount?.sparkBalance?.availableBalance ?? '0',
+);
+const assetMaxValue = computed(() =>
+  fromBase(spendableBalance.value, props.network.decimals),
+);
+const nativeBalanceAfterTransaction = computed(() => {
+  const balance = toBN(spendableBalance.value);
+  if (!isValidDecimals(sendAmount.value, props.network.decimals)) return balance;
+  return balance.sub(toBN(toBase(sendAmount.value, props.network.decimals)));
+});
 
-    return toBN(String(sparkBalance)).sub(
-      toBN(toBase(sendAmount.value, props.network.decimals)),
-    );
-  }
-  return toBN(0);
-}, toBN(0));
-
-const { value: assetMaxValue } = useAsyncComputed(async () => {
-  const sparkBalance = await calculateCurrentSparkBalance();
-  return fromBase(sparkBalance, props.network.decimals);
-}, '');
+watch(
+  spendableBalance,
+  balance => {
+    availableAsset.value.balance = balance;
+    if (isMaxSelected.value) setMaxValue();
+  },
+  { immediate: true },
+);
 
 const isInputsValid = computed<boolean>(() => {
   if (!isValidAddress.value) return false;
@@ -182,18 +181,6 @@ const isInputsValid = computed<boolean>(() => {
     return false;
   }
 
-  if (
-    props.sparkAccount?.sparkBalance?.availableBalance &&
-    new BigNumber(sendAmount.value).gt(
-      new BigNumber(
-        fromBase(
-          props.sparkAccount.sparkBalance.availableBalance,
-          props.network.decimals,
-        ),
-      ),
-    )
-  )
-    return false;
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
   if (sendAmountBigNumber.isNaN()) return false;
   if (sendAmountBigNumber.lte(0)) return false;
@@ -207,7 +194,17 @@ const inputAmount = (inputAmount: string) => {
   }
   const inputAmountBn = new BigNumber(inputAmount);
   isMaxSelected.value = false;
-  amount.value = inputAmountBn.lt(0) ? '0' : inputAmountBn.toString();
+  amount.value = inputAmountBn.lt(0) ? '0' : inputAmount;
+};
+
+const onAmountPaste = ($event: ClipboardEvent) => {
+  const pasted = $event.clipboardData?.getData('text') ?? '';
+  const target = $event.target as HTMLInputElement;
+  const newValue =
+    target.value.slice(0, target.selectionStart ?? target.value.length) +
+    pasted +
+    target.value.slice(target.selectionEnd ?? target.value.length);
+  if (!/^\d*\.?\d*$/.test(newValue)) $event.preventDefault();
 };
 
 const sendAction = async () => {
@@ -233,8 +230,10 @@ const sendAction = async () => {
             price: availableAsset.value.price || '0',
           },
           fromAddress: fromAccountAddress,
+          diversifier: props.accountInfo.selectedAccount?.pathIndex,
           fromAddressName: 'Spark Account',
           toAddress: addressTo.value,
+          isMax: isMaxSelected.value,
         }),
         'utf8',
       ).toString('base64'),
@@ -242,7 +241,7 @@ const sendAction = async () => {
   });
 };
 
-const setAsset = async () => {
+const setAssetPrice = async () => {
   if (availableAsset.value.coingeckoID) {
     const market = new MarketData();
     const marketData = await market.getMarketData([
@@ -251,12 +250,7 @@ const setAsset = async () => {
 
     availableAsset.value.price = (marketData[0]?.current_price ?? 0).toString();
   }
-  // availableAsset.value.balance = String(
-  //   props.sparkAccount.sparkBalance.availableBalance,
-  // );
-
-  availableAsset.value.balance = await calculateCurrentSparkBalance();
-  availableAsset.value.name = 'Available Balance';
+  availableAsset.value.name = 'Available across all accounts';
 };
 
 const setMaxValue = () => {

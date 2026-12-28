@@ -19,6 +19,22 @@
         />
 
         <network-activity-action v-bind="$attrs" />
+        <div v-if="hasUndatedSparkActivity" class="network-activity__spark">
+          <p>
+            Undated Spark payments include fees. Loading dates and fee details
+            sends private transaction IDs to the Electrum server, which can link
+            those transactions.
+          </p>
+          <base-button
+            :title="loadingDetails ? 'Loading…' : 'Load Spark details'"
+            :disabled="loadingDetails"
+            :click="loadSparkDetails"
+            gray
+          />
+          <p v-if="detailsFailed">
+            Some details could not be loaded. Try again.
+          </p>
+        </div>
         <div v-if="activities.length">
           <network-activity-transaction
             v-for="(item, index) in activities"
@@ -46,6 +62,13 @@
 </template>
 
 <script setup lang="ts">
+import BaseButton from '@action/components/base-button/index.vue';
+import { DB_DATA_KEYS, IndexedDBHelper } from '@action/db/indexedDB';
+import {
+  HIDDEN_SPARK_ADDRESS,
+  rebuildSparkHistory,
+} from '@/libs/utils/updateAndSync/rebuildSparkHistory';
+import type { SyncedSparkCoin } from '@/libs/utils/updateAndSync/markCoinsAsUsed';
 import NetworkActivityTotal from './components/network-activity-total.vue';
 import NetworkActivityAction from './components/network-activity-action.vue';
 import NetworkActivityTransaction from './components/network-activity-transaction.vue';
@@ -78,8 +101,18 @@ import {
   MassaRawInfo,
 } from '@/types/activity';
 import NetworkActivityLoading from './components/network-activity-loading.vue';
+import { NetworkNames } from '@enkryptcom/types';
+import {
+  getActiveSparkHistoryOptions,
+  isSparkHistoryOptions,
+} from '@/libs/utils/spark-history';
+import { ActivityOptions } from '@/libs/activity-state/types';
 import { ProviderName } from '@/types/provider';
 import ActivityState from '@/libs/activity-state';
+import SparkHistoryState, {
+  newestFirst,
+} from '@/libs/utils/spark-history-state';
+import { useMergeSparkHistory } from '@action/composables/merge-spark-history';
 import Swap, {
   SupportedNetworkName,
   TransactionStatus,
@@ -102,6 +135,10 @@ const props = defineProps({
     type: Object as PropType<AccountsHeaderData>,
     default: () => ({}),
   },
+  sparkHistoryVersion: {
+    type: Number,
+    default: 0,
+  },
 });
 
 const {
@@ -111,7 +148,6 @@ const {
   priceChangePercentage,
   sparkline,
 } = accountInfoComposable(toRef(props, 'network'), toRef(props, 'accountInfo'));
-
 const forceUpdateVal = ref(0);
 const isNoActivity = ref(false);
 const activities = ref<Activity[]>([]);
@@ -120,6 +156,7 @@ const selectedAddress = computed(
 );
 const apiPromise = props.network.api();
 const activityState = new ActivityState();
+const sparkHistoryState = new SparkHistoryState();
 let swap: Swap;
 apiPromise.then(api => {
   swap = new Swap({
@@ -165,13 +202,24 @@ const checkActivity = (activity: Activity): void => {
 
 let isActivityUpdating = false;
 
+/** Where each entry shown from another list (shared private history or
+ * another account) is stored, so its status update is saved there. */
+const activitySources = new Map<string, ActivityOptions>();
+
 const updateActivitySync = (activity: Activity) => {
   isActivityUpdating = true;
-  return activityState
-    .updateActivity(activity, {
-      address: activityAddress.value,
-      network: props.network.name,
-    })
+  const source = activitySources.get(activity.transactionHash);
+  // Spark rows live in their own storage (see SparkHistoryState).
+  const state =
+    source && isSparkHistoryOptions(source) ? sparkHistoryState : activityState;
+  return state
+    .updateActivity(
+      activity,
+      source ?? {
+        address: activityAddress.value,
+        network: props.network.name,
+      },
+    )
     .finally(() => {
       isActivityUpdating = false;
     });
@@ -301,40 +349,184 @@ const checkSwap = (activity: Activity): void => {
   activityCheckTimers.push(timer);
 };
 const selectedNetworkName = computed(() => props.network.name);
-const setActivities = () => {
-  activities.value = [];
-  isNoActivity.value = false;
-  if (props.accountInfo.selectedAccount)
-    props.network.getAllActivity(activityAddress.value).then(all => {
-      activities.value = all;
-      isNoActivity.value = all.length === 0;
-      activities.value.forEach(act => {
-        if (
-          (act.status === ActivityStatus.pending ||
-            act.status === ActivityStatus.dropped) &&
-          act.type === ActivityType.transaction
-        ) {
-          checkActivity(act);
-        }
-        if (
-          (act.status === ActivityStatus.pending ||
-            act.status === ActivityStatus.dropped) &&
-          act.type === ActivityType.swap
-        ) {
-          checkSwap(act);
-        }
-      });
-    });
-  else activities.value = [];
+
+/** On Firo, every account shows the whole wallet's history: the private
+ * (Spark) list (see getSparkHistoryOptions) and every Firo account's own
+ * history. The selected account's entry wins when a hash is in both, so a
+ * send between two accounts shows from this account's side. */
+const withFiroWalletHistory = async (all: Activity[]): Promise<Activity[]> => {
+  activitySources.clear();
+  if (props.network.name !== NetworkNames.Firo) return all;
+  const otherAddresses = (props.accountInfo.activeAccounts ?? [])
+    .map(account => props.network.displayAddress(account.address))
+    .filter(address => address !== activityAddress.value);
+  const sparkAddress = props.accountInfo.sparkAccount?.defaultAddress;
+  // A private wallet failure must not hide other public accounts or skip
+  // the hidden-sender fallback below.
+  const spark = await getActiveSparkHistoryOptions(props.network.name)
+    .then(async options => {
+      if (sparkAddress)
+        await sparkHistoryState.importLegacySends(sparkAddress, options);
+      return {
+        options,
+        rows: await sparkHistoryState.getAllActivities(options),
+      };
+    })
+    .catch(() => null);
+  const sources = [
+    spark?.options,
+    ...otherAddresses.map(address => ({
+      address,
+      network: props.network.name,
+    })),
+  ];
+  const lists = await Promise.all([
+    spark?.rows ?? [],
+    // One account failing to load should not hide the rest.
+    ...otherAddresses.map(address =>
+      props.network.getAllActivity(address).catch(() => [] as Activity[]),
+    ),
+  ]);
+  // Legacy sync put placeholders under the selected public address. Only a
+  // real account transaction should take precedence over a rebuilt row.
+  const rebuilt = new Set(
+    lists[0]
+      ?.filter(act => act.type === ActivityType.transaction)
+      .map(act => act.transactionHash),
+  );
+  const selected = all.filter(
+    act =>
+      act.type !== ActivityType.spark_transaction ||
+      (spark &&
+        sparkAddress &&
+        act.from === sparkAddress &&
+        !rebuilt.has(act.transactionHash)),
+  );
+  const seen = new Set(selected.map(act => act.transactionHash));
+  const extra: Activity[] = [];
+  sources.forEach((source, idx) => {
+    if (!source) return;
+    for (const act of lists[idx] ?? []) {
+      if (idx > 0 && act.type === ActivityType.spark_transaction) continue;
+      // Failed sends have no hash; keep each of them.
+      if (act.transactionHash && seen.has(act.transactionHash)) continue;
+      seen.add(act.transactionHash);
+      activitySources.set(act.transactionHash, source);
+      extra.push(act);
+    }
+  });
+  // Fresh and cached public receipts from Spark can lack a sender address.
+  return [...selected, ...extra]
+    .map(act =>
+      act.isIncoming && !act.from
+        ? { ...act, from: HIDDEN_SPARK_ADDRESS }
+        : act,
+    )
+    .sort(newestFirst);
 };
 
-watch([selectedAddress, selectedNetworkName], setActivities);
-onMounted(() => {
-  setActivities();
+const { isSparkActivity, startActivityLoad, finishActivityLoad } =
+  useMergeSparkHistory({
+    networkName: () => props.network.name,
+    hasSelectedAccount: () => !!props.accountInfo.selectedAccount,
+    sparkHistoryVersion: () => props.sparkHistoryVersion,
+    getShownActivities: () => activities.value,
+    replaceActivity: (index, activity) => {
+      if (activity) activities.value[index] = activity;
+      else {
+        activities.value.splice(index, 1);
+        isNoActivity.value = !activities.value.length;
+      }
+      forceUpdateVal.value++;
+    },
+    addActivities: added => {
+      activities.value = [...added, ...activities.value].sort(newestFirst);
+      isNoActivity.value = false;
+    },
+    activitySources,
+  });
+
+let loadVersion = 0;
+const setActivities = () => {
+  // The Spark address can arrive after the public account. Ignore an older
+  // response and avoid installing a second set of status timers on refresh.
+  const version = ++loadVersion;
   activityCheckTimers.forEach(timer => clearInterval(timer));
   activityCheckTimers.length = 0;
-});
+  activities.value = [];
+  isNoActivity.value = false;
+  if (props.accountInfo.selectedAccount) {
+    startActivityLoad();
+    props.network
+      .getAllActivity(activityAddress.value)
+      .then(all => (version === loadVersion ? withFiroWalletHistory(all) : []))
+      .then(all => {
+        if (version !== loadVersion) return;
+        activities.value = all;
+        isNoActivity.value = all.length === 0;
+        activities.value.forEach(act => {
+          if (
+            (act.status === ActivityStatus.pending ||
+              act.status === ActivityStatus.dropped) &&
+            act.type === ActivityType.transaction &&
+            !isSparkActivity(act)
+          ) {
+            checkActivity(act);
+          }
+          if (
+            (act.status === ActivityStatus.pending ||
+              act.status === ActivityStatus.dropped) &&
+            act.type === ActivityType.swap
+          ) {
+            checkSwap(act);
+          }
+        });
+      })
+      .finally(finishActivityLoad);
+  } else activities.value = [];
+};
+
+const hasUndatedSparkActivity = computed(
+  () =>
+    props.network.name === NetworkNames.Firo &&
+    activities.value.some(act => !act.timestamp && isSparkActivity(act)),
+);
+const loadingDetails = ref(false);
+const detailsFailed = ref(false);
+const loadSparkDetails = async () => {
+  if (loadingDetails.value || !hasUndatedSparkActivity.value) return;
+  loadingDetails.value = true;
+  detailsFailed.value = false;
+  const version = loadVersion;
+  try {
+    const db = new IndexedDBHelper();
+    const coins = await db.readData<SyncedSparkCoin[]>(DB_DATA_KEYS.myCoins);
+    if (version !== loadVersion || !coins?.length) return;
+    detailsFailed.value = !(await rebuildSparkHistory({
+      coins,
+      network: props.network,
+      sparkAddress: props.accountInfo.sparkAccount?.defaultAddress,
+      fetchDetails: true,
+    }));
+    if (version === loadVersion) setActivities();
+  } catch {
+    detailsFailed.value = true;
+  } finally {
+    loadingDetails.value = false;
+  }
+};
+
+watch(
+  [
+    selectedAddress,
+    selectedNetworkName,
+    () => props.accountInfo.sparkAccount?.defaultAddress,
+  ],
+  setActivities,
+);
+onMounted(setActivities);
 onUnmounted(() => {
+  loadVersion++;
   activityCheckTimers.forEach(timer => clearInterval(timer));
   activityCheckTimers.length = 0;
 });
@@ -411,6 +603,13 @@ onUnmounted(() => {
     &.ps--active-y {
       padding-right: 0;
     }
+  }
+
+  &__spark {
+    padding: 0 24px 12px;
+    color: @secondaryLabel;
+    font-size: 13px;
+    line-height: 18px;
   }
 
   &__header {

@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, ComponentPublicInstance } from 'vue';
+import { ref, computed } from 'vue';
 import SwitchArrowIcon from '@action/icons/send/switch-arrow-icon.vue';
 import BigNumber from 'bignumber.js';
 
@@ -37,7 +37,7 @@ const emit = defineEmits<{
 }>();
 
 const isFocus = ref(false);
-const inputRef = ref<ComponentPublicInstance<HTMLInputElement>>();
+const inputRef = ref<HTMLInputElement>();
 
 defineExpose({ inputRef });
 
@@ -58,6 +58,10 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  strictDecimal: {
+    type: Boolean,
+    default: false,
+  },
 });
 const fiatEquivalent = computed(() => {
   return new BigNumber(props.fiatValue).times(props.amount).toString();
@@ -67,6 +71,10 @@ const amount = computed({
   set: value => {
     let fValue = value.toString();
     if (fValue === '.') fValue = '0.';
+    if (props.strictDecimal && !/^\d*\.?\d*$/.test(fValue)) {
+      if (inputRef.value) inputRef.value.value = props.amount;
+      return;
+    }
     emit('update:inputAmount', fValue);
   },
 });

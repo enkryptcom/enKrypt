@@ -1,11 +1,16 @@
 import { AnonymitySetModel } from '@/providers/bitcoin/libs/electrum-client/abstract-electrum';
 
 export const DB_DATA_KEYS = {
+  walletId: 'walletId',
+  resetId: 'resetId',
+  sparkSync: 'sparkSync',
   sets: 'sets',
   myCoins: 'myCoins',
   usedCoinsTags: 'usedCoinsTags',
   sparkBalance: 'sparkBalance',
   lastCheckedSetIndex: 'lastCheckedSetIndex',
+  pendingSpentCoinsTags: 'pendingSpentCoinsTags',
+  sparkSpendStats: 'sparkSpendStats',
 } as const;
 
 export class IndexedDBHelper {
@@ -13,46 +18,94 @@ export class IndexedDBHelper {
   private storeName = 'DataStore';
   private dbVersion = 1;
   private db!: IDBDatabase;
+  // One connection shared by every helper instance in this context.
+  private static dbPromise: Promise<IDBDatabase> | null = null;
 
   constructor() {
-    this.initDB();
+    this.initDB().catch(() => undefined);
   }
 
   waitInit(): Promise<number> {
-    return new Promise(resolve => {
-      const checkDB = () => {
-        if (this.db) {
-          resolve(1);
-        } else {
-          setTimeout(checkDB, 100);
-        }
-      };
-      checkDB();
+    return this.initDB().then(() => 1);
+  }
+
+  private initDB(): Promise<IDBDatabase> {
+    if (!IndexedDBHelper.dbPromise) {
+      IndexedDBHelper.dbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(this.dbName, this.dbVersion);
+
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(this.storeName)) {
+            db.createObjectStore(this.storeName);
+          }
+        };
+
+        request.onsuccess = () => {
+          resolve(request.result);
+        };
+
+        request.onerror = () => {
+          console.error('Error opening IndexedDB', request.error);
+          // Allow a later call to retry the open.
+          IndexedDBHelper.dbPromise = null;
+          reject(request.error);
+        };
+      });
+    }
+    return IndexedDBHelper.dbPromise.then(db => {
+      this.db = db;
+      return db;
     });
   }
 
-  private initDB(): void {
-    const request = indexedDB.open(this.dbName, this.dbVersion);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(this.storeName)) {
-        db.createObjectStore(this.storeName);
-      }
-    };
-
-    request.onsuccess = () => {
-      this.db = request.result;
-    };
-
-    request.onerror = () => {
-      console.error('Error opening IndexedDB', request.error);
-    };
+  async resetDB() {
+    if (!this.db) await this.waitInit();
+    return new Promise<void>((resolve, reject) => {
+      const store = this.getObjectStore('readwrite');
+      store.clear();
+      // Invalidate pending derivations in every action tab, even on first use
+      // when the wallet ID was already absent before the reset.
+      store.put(crypto.randomUUID(), DB_DATA_KEYS.resetId);
+      store.transaction.oncomplete = () => resolve();
+      store.transaction.onabort = () => reject(store.transaction.error);
+    });
   }
 
-  async resetDB() {
-    if (!this.db) throw new Error('Missing db');
-    await Promise.all(Object.values(DB_DATA_KEYS).map(v => this.clearData(v)));
+  // Keep the public chain data, but rescan private outputs on the first
+  // upgrade or a change of wallet. Never persist key material here.
+  async activateSparkWallet(
+    walletId: string,
+    resetId: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (!walletId) throw new Error('Missing Spark wallet address');
+    if (!this.db) await this.waitInit();
+    return new Promise((resolve, reject) => {
+      const store = this.getObjectStore('readwrite');
+      store.transaction.oncomplete = () => resolve();
+      store.transaction.onabort = () =>
+        reject(
+          store.transaction.error ?? new Error('Spark activation cancelled'),
+        );
+      const reset = store.get(DB_DATA_KEYS.resetId);
+      const request = store.get(DB_DATA_KEYS.walletId);
+      request.onsuccess = () => {
+        if (signal?.aborted || reset.result !== resetId) {
+          store.transaction.abort();
+          return;
+        }
+        if (request.result === walletId) return;
+        store.delete(DB_DATA_KEYS.myCoins);
+        store.delete(DB_DATA_KEYS.lastCheckedSetIndex);
+        store.delete(DB_DATA_KEYS.sparkBalance);
+        store.delete(DB_DATA_KEYS.sparkSpendStats);
+        // Legacy reservations can still protect this wallet's inputs until
+        // they expire. Only tags matching its own coins affect selection.
+        if (request.result) store.delete(DB_DATA_KEYS.pendingSpentCoinsTags);
+        store.put(walletId, DB_DATA_KEYS.walletId);
+      };
+    });
   }
 
   private getObjectStore(mode: IDBTransactionMode): IDBObjectStore {
@@ -62,6 +115,7 @@ export class IndexedDBHelper {
   }
 
   async readData<T>(key: string): Promise<T> {
+    if (!this.db) await this.waitInit();
     return new Promise((resolve, reject) => {
       const store = this.getObjectStore('readonly');
       const request = store.get(key);
@@ -74,6 +128,7 @@ export class IndexedDBHelper {
   }
 
   async clearData(key: string): Promise<void> {
+    if (!this.db) await this.waitInit();
     return new Promise((resolve, reject) => {
       const store = this.getObjectStore('readwrite');
       const request = store.delete(key);
@@ -83,13 +138,30 @@ export class IndexedDBHelper {
     });
   }
 
-  async saveData<T>(key: string, data: T): Promise<void> {
+  async saveData<T>(
+    key: string,
+    data: T,
+    walletId?: string,
+    resetId?: string,
+  ): Promise<void> {
+    if (!this.db) await this.waitInit();
     return new Promise((resolve, reject) => {
       const store = this.getObjectStore('readwrite');
-      const request = store.put(data, key);
-
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+      // Reset invalidates old scans even if the same wallet is restored.
+      if (walletId) {
+        const reset = store.get(DB_DATA_KEYS.resetId);
+        const request = store.get(DB_DATA_KEYS.walletId);
+        request.onsuccess = () => {
+          if (request.result !== walletId || reset.result !== resetId)
+            store.transaction.abort();
+          else store.put(data, key);
+        };
+      } else {
+        store.put(data, key);
+      }
+      store.transaction.oncomplete = () => resolve();
+      store.transaction.onabort = () =>
+        reject(store.transaction.error ?? new Error('Spark wallet changed'));
     });
   }
 
@@ -97,6 +169,45 @@ export class IndexedDBHelper {
     const oldData = await this.readData<any[]>(key);
     const newData = (oldData || []).concat(data);
     await this.saveData(key, newData);
+  }
+
+  // Run the read and write in one transaction, even across extension contexts.
+  async updateData<T, Related extends unknown[] = []>(
+    key: string,
+    update: (value: T | undefined, ...related: Related) => T,
+    readKeys: string[] = [],
+  ): Promise<void> {
+    return this.updateMany<[T | undefined, ...Related]>(
+      [key, ...readKeys],
+      (value, ...related) => ({ [key]: update(value, ...related) }),
+    );
+  }
+
+  // Publish related changes (e.g. coins and their scan cursor) atomically.
+  async updateMany<Values extends unknown[]>(
+    readKeys: string[],
+    update: (...values: Values) => Record<string, unknown>,
+  ): Promise<void> {
+    if (!this.db) await this.waitInit();
+    return new Promise((resolve, reject) => {
+      const store = this.getObjectStore('readwrite');
+      const tx = store.transaction;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+
+      // IndexedDB delivers these reads in order, within the same transaction.
+      const requests = readKeys.map(name => store.get(name));
+      requests[requests.length - 1]!.onsuccess = () => {
+        try {
+          const values = requests.map(read => read.result) as Values;
+          for (const [key, value] of Object.entries(update(...values)))
+            store.put(value, key);
+        } catch (error) {
+          tx.abort();
+          reject(error);
+        }
+      };
+    });
   }
 
   async appendSetData(

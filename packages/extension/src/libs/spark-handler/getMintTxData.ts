@@ -62,6 +62,7 @@ export const getMintTxData = async ({
     [address, Number(isTestNetwork)],
   );
 
+  if (!decodedAddressPtr) throw new Error('Invalid Spark address');
   const outputsArray = [];
 
   try {

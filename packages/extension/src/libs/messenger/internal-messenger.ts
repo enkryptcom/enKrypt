@@ -3,7 +3,7 @@ import {
   sendToBackgroundFromNewWindow,
   getCurrentContext,
 } from '@/libs/messenger/extension';
-import { InternalOnMessageResponse } from '@/types/messenger';
+import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { ProviderName } from '@/types/provider';
 import { RPCRequestType } from '@enkryptcom/types';
 
@@ -24,6 +24,13 @@ const sendUsingInternalMessengers = (
   } else {
     throw new Error(`internal-messenger: unknown context ${context}`);
   }
+};
+
+export const lockBackgroundKeyring = async () => {
+  const response = await sendUsingInternalMessengers({
+    method: InternalMethods.lock,
+  });
+  if (response.result !== 'true') throw new Error('Failed to lock the wallet');
 };
 
 export default sendUsingInternalMessengers;

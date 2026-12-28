@@ -9,6 +9,7 @@
           <network-activity-total
             :isCoinSyncing="props.isCoinSyncing"
             :isTagSyncing="props.isTagSyncing"
+            :is-sync-failed="props.isSyncFailed"
             :crypto-amount="cryptoAmount"
             :fiat-amount="fiatAmount"
             :token-price="tokenPrice"
@@ -19,7 +20,6 @@
             :network="props.network as BitcoinNetwork"
             :account-info="props.accountInfo"
             :spark-account="props.accountInfo.sparkAccount"
-            @update:spark-state="updateSparkState"
           />
 
           <!-- Banners -->
@@ -103,11 +103,13 @@ import CustomMassaToken from './components/custom-massa-token.vue';
 import { ProviderName } from '@/types/provider';
 import NetworkAssetsSolanaStakingBanner from './components/network-assets-solana-staking-banner.vue';
 import BannersState from '@/libs/banners-state';
+import { NetworkNames } from '@enkryptcom/types';
 
 const showDeposit = ref(false);
 
 const route = useRoute();
 const props = defineProps({
+  isSyncFailed: Boolean,
   isCoinSyncing: {
     type: Boolean,
     default: false,
@@ -140,37 +142,46 @@ const {
   priceChangePercentage,
   sparkline,
 } = accountInfoComposable(toRef(props, 'network'), toRef(props, 'accountInfo'));
-const emits = defineEmits<{
-  (e: 'update:spark-state-changed', network: BaseNetwork): void;
-}>();
-
 const selected: string = route.params.id as string;
 
+let assetRequestId = 0;
 const updateAssets = () => {
+  const requestId = ++assetRequestId;
+  const address = selectedAddress.value;
   isFetchError.value = false;
-  isLoading.value = true;
+  isLoading.value = !!address;
   assets.value = [];
-  const currentNetwork = selectedNetworkName.value;
-  if (props.accountInfo.selectedAccount?.address) {
-    props.network
-      .getAllTokenInfo(props.accountInfo.selectedAccount?.address || '')
-      .then(_assets => {
-        if (selectedNetworkName.value !== currentNetwork) return;
-        assets.value = _assets;
-        isLoading.value = false;
-      })
-      .catch(e => {
-        console.error(e);
-        if (selectedNetworkName.value !== currentNetwork) return;
-        isFetchError.value = true;
-        isLoading.value = false;
-        assets.value = [];
-      });
-  }
+  if (!address) return;
+  props.network
+    .getAllTokenInfo(address)
+    .then(_assets => {
+      if (requestId !== assetRequestId) return;
+      assets.value = _assets;
+      isLoading.value = false;
+    })
+    .catch(e => {
+      if (requestId !== assetRequestId) return;
+      console.error(e);
+      isFetchError.value = true;
+      isLoading.value = false;
+    });
 };
-const updateSparkState = (network: BaseNetwork) => {
-  updateAssets();
-  emits('update:spark-state-changed', network);
+
+// Updates the Firo row in place when a balance changes; updateAssets would
+// empty the list and show the loader.
+const refreshFiroAssets = () => {
+  const address = selectedAddress.value;
+  if (!address || isLoading.value || isFetchError.value) return;
+  const refreshId = ++assetRequestId;
+  props.network
+    .getAllTokenInfo(address)
+    .then(_assets => {
+      if (refreshId !== assetRequestId || isLoading.value) return;
+      if (selectedNetworkName.value !== NetworkNames.Firo) return;
+      if (selectedAddress.value !== address) return;
+      assets.value = _assets;
+    })
+    .catch(e => console.error(e));
 };
 const selectedAddress = computed(
   () => props.accountInfo.selectedAccount?.address || '',
@@ -191,6 +202,18 @@ const isMassaNetwork = computed(
 );
 
 watch([selectedAddress, selectedNetworkName, selectedSubnetwork], updateAssets);
+watch(
+  [
+    cryptoAmount,
+    () => props.accountInfo.sparkAccount?.sparkBalance?.availableBalance,
+  ],
+  (_balances, [oldPublicBalance]) => {
+    if (selectedNetworkName.value !== NetworkNames.Firo) return;
+    // '~' is the first load after opening; updateAssets covers that one.
+    if (cryptoAmount.value === '~' || oldPublicBalance === '~') return;
+    refreshFiroAssets();
+  },
+);
 onMounted(async () => {
   updateAssets();
   if (await bannersState.showNetworkAssetsSolanaStakingBanner()) {

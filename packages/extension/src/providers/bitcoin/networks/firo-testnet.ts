@@ -37,7 +37,7 @@ const firoOptions: BitcoinNetworkOptions = {
   networkInfo: {
     name: NetworkNames.FiroTest,
     messagePrefix: '\x18Zcoin Signed Message:\n',
-    bech32: 'tb',
+    bech32: '', // Firo transparent addresses use Base58Check.
     bip32: {
       public: 0x043587cf,
       private: 0x04358394,

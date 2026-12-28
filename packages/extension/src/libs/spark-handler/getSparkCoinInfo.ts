@@ -1,11 +1,11 @@
-import { getSerializedCoin } from './getSerializedCoin';
+import { deserializeCoin } from './getSerializedCoin';
 
 interface IArgs {
   coin: string[];
   incomingViewKeyObj: number;
   fullViewKeyObj: number;
   wasmModule: WasmModule;
-  keepMemory?: boolean;
+  keepMetadata?: boolean;
 }
 
 export interface SparkCoinValue {
@@ -21,44 +21,18 @@ export const getSparkCoinInfo = async ({
   fullViewKeyObj,
   incomingViewKeyObj,
   wasmModule,
-  keepMemory = false,
+  keepMetadata = false,
 }: IArgs): Promise<SparkCoinValue> => {
-  let deserializedCoinObj;
+  let deserializedCoinObj = 0;
   let inputDataObj;
   let inputDataWithMetaObj;
   let identifiedCoinObj;
   let metadataObj;
-  let serializedCoinPointer;
-  let serialContextPointer;
+  let coinFromMetaObj;
+  let retained = false;
 
   try {
-    const serializedCoin = getSerializedCoin(
-      coin[0],
-    ) as unknown as ArrayLike<number>;
-    serializedCoinPointer = wasmModule._malloc(serializedCoin.length);
-    wasmModule.HEAPU8.set(serializedCoin, serializedCoinPointer);
-
-    const serialContext = getSerializedCoin(
-      coin[2],
-    ) as unknown as ArrayLike<number>;
-    serialContextPointer = wasmModule._malloc(serialContext.length);
-    wasmModule.HEAPU8.set(serialContext, serialContextPointer);
-
-    deserializedCoinObj = wasmModule.ccall(
-      'js_deserializeCoin',
-      'number',
-      ['number', 'number', 'number', 'number'],
-      [
-        serializedCoinPointer,
-        serializedCoin.length,
-        serialContextPointer,
-        serialContext.length,
-      ],
-    );
-    if (!deserializedCoinObj) {
-      throw new Error('Failed to deserialize coin.');
-    }
-
+    deserializedCoinObj = deserializeCoin(wasmModule, coin);
     metadataObj = wasmModule.ccall(
       'js_getMetadata',
       'number',
@@ -70,7 +44,7 @@ export const getSparkCoinInfo = async ({
       throw new Error('FAILED_TO_GET_METADATA');
     }
 
-    const coinFromMetaObj = wasmModule.ccall(
+    coinFromMetaObj = wasmModule.ccall(
       'js_getCoinFromMeta',
       'number',
       ['number', 'number'],
@@ -131,44 +105,23 @@ export const getSparkCoinInfo = async ({
       [metadataObj],
     );
 
+    retained = keepMetadata && !metaIsUsed;
     return {
       value,
       isUsed: !!metaIsUsed,
       originalCoin: coin,
-      metaData: metadataObj,
+      metaData: retained ? metadataObj : 0,
       tag: inputTagHex,
     };
-  } catch (e) {
-    throw e;
   } finally {
-    if (serialContextPointer) wasmModule._free(serialContextPointer);
-    if (serializedCoinPointer) wasmModule._free(serializedCoinPointer);
-    if (!keepMemory) {
-      wasmModule.ccall('js_freeCoin', null, ['number'], [deserializedCoinObj]);
-      wasmModule.ccall(
-        'js_freeInputCoinData',
-        null,
-        ['number'],
-        [inputDataObj],
-      );
-      wasmModule.ccall(
-        'js_freeInputCoinData',
-        null,
-        ['number'],
-        [inputDataWithMetaObj],
-      );
-      wasmModule.ccall(
-        'js_freeIdentifiedCoinData',
-        null,
-        ['number'],
-        [identifiedCoinObj],
-      );
-      wasmModule.ccall(
-        'js_freeCSparkMintMeta',
-        null,
-        ['number'],
-        [metadataObj],
-      );
-    }
+    const free = (fn: string, handle: number) => {
+      if (handle) wasmModule.ccall(fn, null, ['number'], [handle]);
+    };
+    free('js_freeCoin', deserializedCoinObj);
+    free('js_freeCoin', coinFromMetaObj);
+    free('js_freeInputCoinData', inputDataObj);
+    free('js_freeInputCoinData', inputDataWithMetaObj);
+    free('js_freeIdentifiedCoinData', identifiedCoinObj);
+    if (!retained) free('js_freeCSparkMintMeta', metadataObj);
   }
 };

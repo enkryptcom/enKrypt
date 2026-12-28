@@ -10,7 +10,11 @@
         {{ $filters.parseCurrency(fee.fiatValue) }}
       </p>
       <p class="send-fee-select__value-crypto">
-        {{ $filters.formatFloatingPointValue(fee.nativeValue).value }}
+        {{
+          exact
+            ? fee.nativeValue
+            : $filters.formatFloatingPointValue(fee.nativeValue).value
+        }}
         <span>{{ fee.nativeSymbol }}</span>
       </p>
     </div>
@@ -37,6 +41,7 @@ const emit = defineEmits<{
 }>();
 
 defineProps({
+  exact: Boolean,
   fee: {
     type: Object as PropType<GasFeeInfo>,
     default: () => {

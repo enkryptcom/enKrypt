@@ -73,6 +73,11 @@ const trackSendEvents = (
     error?: string;
   },
 ) => {
+  // Firo errors can contain private amounts and recipient addresses.
+  if (options.network === NetworkNames.Firo) {
+    metrics.track('send', { event, network: options.network });
+    return;
+  }
   metrics.track('send', { event, ...options });
 };
 

@@ -30,8 +30,16 @@
             :address="network.displayAddress(txData.toAddress)"
             :network="network"
           />
-          <verify-transaction-amount :token="txData.toToken" />
-          <verify-transaction-fee :fee="txData.gasFee" />
+          <template v-if="preparedMint">
+            <verify-transaction-amount :token="displayToken" />
+            <verify-transaction-fee exact :fee="displayFee" />
+          </template>
+          <p v-else-if="!errorMsg" class="verify-transaction__description">
+            Calculating mint fee…
+          </p>
+          <p v-if="errorMsg" class="verify-transaction__error">
+            {{ errorMsg }}
+          </p>
         </div>
       </custom-scrollbar>
 
@@ -51,7 +59,7 @@
           <base-button
             title="Confirm and send"
             :click="sendAction"
-            :disabled="isProcessing"
+            :disabled="isProcessing || broadcastPending || !preparedMint"
           />
         </div>
       </div>
@@ -62,7 +70,7 @@
       v-model="isProcessing"
       :to-address="txData.toAddress"
       :network="network"
-      :token="txData.toToken"
+      :token="displayToken"
       :is-done="isSendDone"
       :is-window-popup="isWindowPopup"
     />
@@ -74,20 +82,15 @@ import ActivityState from '@/libs/activity-state';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { getCurrentContext } from '@/libs/messenger/extension';
 import { trackSendEvents } from '@/libs/metrics';
+import { FiroBroadcastPendingError } from '@/providers/bitcoin/libs/firo-broadcast-errors';
 import { SendEventType } from '@/libs/metrics/types';
-import { createTempTx } from '@/libs/spark-handler/createTempTx';
-import { getFee } from '@/libs/spark-handler/getFee';
-import { getMintTxData } from '@/libs/spark-handler/getMintTxData';
-import { getTotalMintedAmount } from '@/libs/spark-handler/getTotalMintedAmount';
+import { prepareMint } from '@/libs/spark-handler/prepareMint';
 import { DEFAULT_BTC_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import FiroAPI from '@/providers/bitcoin/libs/api-firo';
-import {
-  validator,
-  BaseFiroWallet,
-} from '@/providers/bitcoin/libs/firo-wallet/base-firo-wallet';
-import { isAddress } from '@/providers/bitcoin/libs/utils';
+import { isSparkAddress } from '@/providers/bitcoin/libs/utils';
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import { VerifyTransactionParams } from '@/providers/bitcoin/ui/types';
+import { BaseNetwork } from '@/types/base-network';
 import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import VerifyTransactionAccount from '@/providers/common/ui/verify-transaction/verify-transaction-account.vue';
 import VerifyTransactionAmount from '@/providers/common/ui/verify-transaction/verify-transaction-amount.vue';
@@ -99,13 +102,21 @@ import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import SendProcess from '@action/views/send-process/index.vue';
 import { EnkryptAccount } from '@enkryptcom/types';
+import { fromBase, toBase } from '@enkryptcom/utils';
 import BigNumber from 'bignumber.js';
-import * as bitcoin from 'bitcoinjs-lib';
-import { ComponentPublicInstance, onBeforeMount, ref } from 'vue';
+import {
+  ComponentPublicInstance,
+  computed,
+  onBeforeMount,
+  ref,
+  shallowRef,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { wasmInstance } from '@/libs/utils/wasm-loader';
-
-const wallet = new BaseFiroWallet();
+import {
+  ensureFiroSecrets,
+  handleFiroSecretsError,
+} from '@action/utils/firo-secrets-guard';
 
 const KeyRing = new PublicKeyRing();
 const route = useRoute();
@@ -116,6 +127,7 @@ const txData: VerifyTransactionParams = JSON.parse(
 );
 
 const isProcessing = ref(false);
+const broadcastPending = ref(false);
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
 const isSendDone = ref(false);
 const account = ref<EnkryptAccount>();
@@ -123,15 +135,67 @@ const isPopup: boolean = getCurrentContext() === 'new-window';
 const verifyScrollRef = ref<ComponentPublicInstance<HTMLElement>>();
 const isWindowPopup = ref(false);
 const errorMsg = ref('');
+const preparedMint = shallowRef<Awaited<ReturnType<typeof prepareMint>>>();
+const emits = defineEmits<{
+  (e: 'update:spark-state-changed', network: BaseNetwork): void;
+}>();
+
+const displayToken = computed(() => {
+  const amount = preparedMint.value?.amount ?? '0';
+  return {
+    ...txData.toToken,
+    amount,
+    valueUSD: new BigNumber(txData.toToken.price)
+      .times(fromBase(amount, txData.toToken.decimals))
+      .toString(),
+  };
+});
+
+const displayFee = computed(() => {
+  const fee = fromBase(preparedMint.value?.fee ?? '0', network.value.decimals);
+  return {
+    nativeValue: fee,
+    fiatValue: new BigNumber(txData.toToken.price).times(fee).toString(),
+    nativeSymbol: network.value.currencyName,
+    fiatSymbol: 'USD',
+  };
+});
 
 defineExpose({ verifyScrollRef });
 
 onBeforeMount(async () => {
-  network.value = (await getNetworkByName(selectedNetwork)!) as BitcoinNetwork;
-  trackSendEvents(SendEventType.SendVerify, { network: network.value.name });
-  if (isAddress(txData.fromAddress, network.value.networkInfo)) {
-    account.value = await KeyRing.getAccount(txData.fromAddress);
-    isWindowPopup.value = account.value.isHardware;
+  try {
+    network.value = (await getNetworkByName(
+      selectedNetwork,
+    )!) as BitcoinNetwork;
+    trackSendEvents(SendEventType.SendVerify, { network: network.value.name });
+    if (!(await isSparkAddress(txData.toAddress))) {
+      throw new Error('Invalid Spark address');
+    }
+    const sender = await KeyRing.getAccount(txData.fromAddress);
+    if (sender.address !== txData.fromAddress)
+      throw new Error('Invalid sender');
+    account.value = sender;
+    isWindowPopup.value = sender.isHardware;
+
+    const api = (await network.value.api()) as unknown as FiroAPI;
+    const inputs = await api.getSpendableUtxosWithKeyPairs(sender);
+    const feeRates = await network.value.feeHandler();
+    preparedMint.value = await prepareMint({
+      wasmModule: await wasmInstance.getInstance(),
+      network: network.value.networkInfo,
+      address: txData.toAddress,
+      amount: txData.toToken.amount,
+      isMax: txData.isMax,
+      feeRate: feeRates[txData.gasPriceType],
+      dust: Number(
+        toBase(network.value.dust.toString(), network.value.decimals),
+      ),
+      ...inputs,
+    });
+  } catch (error) {
+    if (handleFiroSecretsError(error)) return;
+    errorMsg.value = getErrorMessage(error);
   }
 });
 
@@ -143,105 +207,21 @@ const close = () => {
   }
 };
 
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const sendAction = async () => {
+  if (isProcessing.value || broadcastPending.value || !preparedMint.value)
+    return;
   try {
     isProcessing.value = true;
+    errorMsg.value = '';
     trackSendEvents(SendEventType.SendApprove, {
       network: network.value.name,
     });
 
-    const wasmModule = await wasmInstance.getInstance();
-
-    const address2Check = await wallet.getTransactionsAddresses();
-
-    const { spendableUtxos, addressKeyPairs } =
-      await wallet.getSpendableUtxos(address2Check);
-
-    if (spendableUtxos.length === 0) throw new Error('No UTXOs available!');
-
-    const amountToSendBN = new BigNumber(txData.toToken.amount);
-
-    const mintTxData = await getMintTxData({
-      wasmModule,
-      address: txData.toAddress,
-      amount: amountToSendBN.toString(),
-      utxos: spendableUtxos.map(({ txid, vout }) => ({
-        txHash: Buffer.from(txid, 'hex').reverse(),
-        vout,
-        txHashLength: Buffer.from(txid, 'hex').length,
-      })),
-    });
-
-    const psbt = new bitcoin.Psbt({ network: network.value.networkInfo });
-
-    const { inputAmountBn, psbtInputs } =
-      await getTotalMintedAmount(spendableUtxos);
-
-    // Calculate tx fee
-    const tempTx = createTempTx({
-      changeAmount: inputAmountBn
-        .minus(amountToSendBN)
-        .minus(new BigNumber(500)),
-      network: network.value.networkInfo,
-      addressKeyPairs,
-      spendableUtxos,
-      mintValueOutput: [
-        {
-          script: Buffer.from(mintTxData?.[0]?.scriptPubKey ?? '', 'hex'),
-          value: amountToSendBN.toNumber(),
-        },
-      ],
-      inputs: psbtInputs,
-    });
-
-    const feeBn = await getFee(tempTx);
-    // End calculate fee
-
-    psbtInputs.forEach(el => {
-      psbt.addInput(el);
-    });
-
-    if (inputAmountBn.lt(amountToSendBN.plus(feeBn)))
-      throw new Error('❌ Not enough balance!');
-
-    psbt.addOutput({
-      script: Buffer.from(mintTxData?.[0]?.scriptPubKey ?? '', 'hex'),
-      value: amountToSendBN.toNumber(),
-    });
-
-    const changeAmount = inputAmountBn.minus(amountToSendBN).minus(feeBn);
-
-    if (changeAmount.gt(0)) {
-      const firstUtxoAddress = spendableUtxos[0].address;
-
-      psbt.addOutput({
-        address: firstUtxoAddress!,
-        value: changeAmount.toNumber(),
-      });
-    }
-
-    for (let index = 0; index < spendableUtxos.length; index++) {
-      const utxo = spendableUtxos[index];
-      const keyPair = addressKeyPairs[utxo.address];
-
-      const Signer = {
-        sign: (hash: Uint8Array) => {
-          return Buffer.from(keyPair.sign(hash));
-        },
-        publicKey: Buffer.from(keyPair.publicKey),
-      } as unknown as bitcoin.Signer;
-
-      psbt.signInput(index, Signer);
-    }
-
-    if (!psbt.validateSignaturesOfAllInputs(validator)) {
-      throw new Error('Error: Some inputs were not signed!');
-    }
-
-    psbt.finalizeAllInputs();
-
-    const rawTx = psbt.extractTransaction().toHex();
-    console.log('Raw Mint Transaction:', rawTx);
+    const api = (await network.value.api()) as unknown as FiroAPI;
+    const rawTx = (await preparedMint.value.sign()).toHex();
 
     const txActivity: Activity = {
       from: network.value.displayAddress(txData.fromAddress),
@@ -258,13 +238,11 @@ const sendAction = async () => {
         price: txData.toToken.price,
       },
       type: ActivityType.transaction,
-      value: txData.toToken.amount,
+      value: displayToken.value.amount,
       transactionHash: '',
     };
 
     const activityState = new ActivityState();
-
-    const api = (await network.value.api()) as unknown as FiroAPI;
 
     api
       .broadcastTx(rawTx)
@@ -285,10 +263,11 @@ const sendAction = async () => {
           },
         );
         isSendDone.value = true;
+        emits('update:spark-state-changed', network.value);
         if (getCurrentContext() === 'popup') {
           setTimeout(() => {
             isProcessing.value = false;
-            router.go(-2);
+            router.go(txData.isAnonymize ? -1 : -2);
           }, 4500);
         } else {
           setTimeout(() => {
@@ -298,19 +277,23 @@ const sendAction = async () => {
         }
       })
       .catch(error => {
-        trackSendEvents(SendEventType.SendFailed, {
-          network: network.value.name,
-          error: error.message,
-        });
-        txActivity.status = ActivityStatus.failed;
+        if (error instanceof FiroBroadcastPendingError) {
+          broadcastPending.value = true;
+          txActivity.transactionHash = error.txid;
+        } else {
+          trackSendEvents(SendEventType.SendFailed, {
+            network: network.value.name,
+            error: error.message,
+          });
+          txActivity.status = ActivityStatus.failed;
+        }
         activityState.addActivities([txActivity], {
-          address: txData.fromAddress,
+          address: txActivity.from,
           network: network.value.name,
         });
 
         isProcessing.value = false;
-        errorMsg.value = JSON.stringify(error);
-        console.error('ERROR', error);
+        errorMsg.value = getErrorMessage(error);
       });
   } catch (e: any) {
     trackSendEvents(SendEventType.SendFailed, {
@@ -318,8 +301,10 @@ const sendAction = async () => {
       error: e.message,
     });
 
+    const unlocked = await ensureFiroSecrets();
     isProcessing.value = false;
-    errorMsg.value = JSON.stringify(e);
+    if (!unlocked) return;
+    errorMsg.value = getErrorMessage(e);
     console.error('ERROR', e);
   }
 };
@@ -411,6 +396,18 @@ const isHasScroll = () => {
       margin: 0;
       margin-bottom: 56px;
     }
+  }
+
+  &__error {
+    font-style: normal;
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0.25px;
+    color: @error;
+    margin: 0;
+    padding: 12px 16px;
+    word-break: break-word;
   }
 
   &__buttons {

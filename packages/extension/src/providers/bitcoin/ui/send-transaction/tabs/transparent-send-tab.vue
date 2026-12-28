@@ -1,133 +1,135 @@
 <template>
-  <div class="form__container">
-    <send-address-input
-      ref="addressInputFrom"
-      :from="true"
-      :value="addressFrom"
-      :network="network as BitcoinNetwork"
-      :disable-direct-input="true"
-      @click="toggleSelectContactFrom(true)"
-      @update:input-address="inputAddressFrom"
-      @toggle:show-contacts="toggleSelectContactFrom"
-    />
+  <div>
+    <div class="form__container">
+      <send-address-input
+        ref="addressInputFrom"
+        :from="true"
+        :value="addressFrom"
+        :network="network as BitcoinNetwork"
+        :disable-direct-input="true"
+        @click="toggleSelectContactFrom(true)"
+        @update:input-address="inputAddressFrom"
+        @toggle:show-contacts="toggleSelectContactFrom"
+      />
 
-    <send-from-contacts-list
-      :show-accounts="isOpenSelectContactFrom"
-      :account-info="accountInfo"
-      :address="addressFrom"
-      :network="network"
-      @selected:account="selectAccountFrom"
-      @close="toggleSelectContactFrom"
-    />
+      <send-from-contacts-list
+        :show-accounts="isOpenSelectContactFrom"
+        :account-info="accountInfo"
+        :address="addressFrom"
+        :network="network"
+        @selected:account="selectAccountFrom"
+        @close="toggleSelectContactFrom"
+      />
 
-    <send-spark-address-input
-      v-if="network.name === NetworkNames.Firo"
-      ref="addressInputTo"
-      title="To address"
-      :value="addressTo"
-      :network="network as BitcoinNetwork"
-      @update:input-address="inputAddressTo"
-      @toggle:show-contacts="toggleSelectContactTo"
-    />
-    <send-address-input
-      v-if="network.name !== NetworkNames.Firo"
-      ref="addressInputTo"
-      title="To address"
-      :value="addressTo"
-      :network="network as BitcoinNetwork"
-      @update:input-address="inputAddressTo"
-      @toggle:show-contacts="toggleSelectContactTo"
-    />
+      <send-spark-address-input
+        v-if="network.name === NetworkNames.Firo"
+        ref="addressInputTo"
+        title="To address"
+        :value="addressTo"
+        :network="network as BitcoinNetwork"
+        @update:input-address="inputAddressTo"
+        @toggle:show-contacts="toggleSelectContactTo"
+      />
+      <send-address-input
+        v-else
+        ref="addressInputTo"
+        :value="addressTo"
+        :network="network as BitcoinNetwork"
+        @update:input-address="inputAddressTo"
+        @toggle:show-contacts="toggleSelectContactTo"
+      />
 
-    <send-contacts-list
-      :show-accounts="isOpenSelectContactTo"
-      :account-info="accountInfo"
-      :address="addressTo"
-      :network="network"
-      @selected:account="selectAccountTo"
-      @update:paste-from-clipboard="
-        () => {
-          addressInputTo.pasteFromClipboard();
-          toggleSelectContactTo(false);
-        }
-      "
-      @close="toggleSelectContactTo"
-    />
+      <send-contacts-list
+        :show-accounts="isOpenSelectContactTo"
+        :account-info="accountInfo"
+        :address="addressTo"
+        :network="network"
+        @selected:account="selectAccountTo"
+        @update:paste-from-clipboard="pasteToAddress"
+        @close="toggleSelectContactTo"
+      />
 
-    <send-token-select
-      v-if="isSendToken"
-      :token="selectedAsset"
-      @update:toggle-token-select="toggleSelectToken"
-    />
+      <send-token-select
+        v-if="isSendToken"
+        :token="selectedAsset"
+        @update:toggle-token-select="toggleSelectToken"
+      />
 
-    <assets-select-list
-      v-model="isOpenSelectToken"
-      :is-send="true"
-      :assets="accountAssets"
-      :is-loading="props.isLoadingAssets"
-      @update:select-asset="selectToken"
-    />
+      <assets-select-list
+        v-model="isOpenSelectToken"
+        :is-send="true"
+        :assets="accountAssets"
+        :is-loading="props.isLoadingAssets"
+        @update:select-asset="selectToken"
+      />
 
-    <send-nft-select
-      v-if="!isSendToken"
-      :item="selectedNft"
-      :is-sending-disabled="false"
-      @toggle-select="toggleSelectNft"
-    />
+      <send-nft-select
+        v-if="!isSendToken"
+        :item="selectedNft"
+        :is-sending-disabled="false"
+        @toggle-select="toggleSelectNft"
+      />
 
-    <nft-select-list
-      v-if="!isSendToken"
-      v-model="isOpenSelectNft"
-      :address="addressFrom"
-      :network="network"
-      :selected-nft="paramNFTData"
-      @select-nft="selectNFT"
-    />
+      <nft-select-list
+        v-if="!isSendToken"
+        v-model="isOpenSelectNft"
+        :address="addressFrom"
+        :network="network"
+        :selected-nft="paramNFTData"
+        @select-nft="selectNFT"
+      />
 
-    <send-input-amount
-      v-if="isSendToken"
-      :amount="amount"
-      :show-max="showMax"
-      :fiat-value="selectedAsset.price"
-      :has-enough-balance="!nativeBalanceAfterTransaction.isNeg()"
-      @update:input-amount="inputAmount"
-      @update:input-set-max="setMaxValue"
-    />
-    <send-fee-select
-      :in-swap="false"
-      :selected="selectedFee"
-      :fee="gasCostValues[selectedFee]"
-      @open-popup="toggleSelectFee"
-    />
+      <send-input-amount
+        v-if="isSendToken"
+        :strict-decimal="network.name === NetworkNames.Firo"
+        :amount="amount"
+        :show-max="showMax"
+        :fiat-value="selectedAsset.price"
+        :has-enough-balance="!nativeBalanceAfterTransaction.isNeg()"
+        @paste="onAmountPaste"
+        @update:input-amount="inputAmount"
+        @update:input-set-max="setMaxValue"
+      />
+      <send-fee-select
+        :in-swap="false"
+        :exact="network.name === NetworkNames.Firo"
+        :selected="selectedFee"
+        :fee="gasCostValues[selectedFee]"
+        @open-popup="toggleSelectFee"
+      />
 
-    <transaction-fee-view
-      v-model="isOpenSelectFee"
-      :fees="gasCostValues"
-      :selected="selectedFee"
-      :is-header="true"
-      @gas-type-changed="selectFee"
-    />
+      <transaction-fee-view
+        v-model="isOpenSelectFee"
+        :fees="gasCostValues"
+        :exact="network.name === NetworkNames.Firo"
+        :selected="selectedFee"
+        :is-header="true"
+        @gas-type-changed="selectFee"
+      />
 
-    <send-alert
-      v-show="
-        nativeBalanceAfterTransaction.isNeg() ||
-        (Number(sendAmount) < (props.network as BitcoinNetwork).dust &&
-          Number(sendAmount) > 0)
-      "
-      :native-symbol="network.name"
-      :price="selectedAsset.price || '0'"
-      :is-balance-zero="UTXOBalance.isZero()"
-      :native-value="
-        fromBase(
-          nativeBalanceAfterTransaction.abs().toString(),
-          network.decimals,
-        )
-      "
-      :decimals="network.decimals"
-      :below-dust="Number(sendAmount) < (props.network as BitcoinNetwork).dust"
-      :dust="(props.network as BitcoinNetwork).dust.toString()"
-      :not-enough="nativeBalanceAfterTransaction.isNeg()"
-    />
+      <send-alert
+        v-show="
+          changeBelowDust ||
+          nativeBalanceAfterTransaction.isNeg() ||
+          (Number(sendAmount) < (props.network as BitcoinNetwork).dust &&
+            Number(sendAmount) > 0)
+        "
+        :native-symbol="network.name"
+        :price="selectedAsset.price || '0'"
+        :is-balance-zero="UTXOBalance.isZero()"
+        :native-value="
+          fromBase(
+            nativeBalanceAfterTransaction.abs().toString(),
+            network.decimals,
+          )
+        "
+        :decimals="network.decimals"
+        :below-dust="Number(sendAmount) < network.dust"
+        :change-below-dust="changeBelowDust"
+        :dust="(props.network as BitcoinNetwork).dust.toString()"
+        :not-enough="nativeBalanceAfterTransaction.isNeg()"
+      />
+    </div>
 
     <div class="send-transaction__buttons">
       <div class="send-transaction__buttons-cancel">
@@ -141,7 +143,7 @@
               ? sendSparkAction
               : sendAction
           "
-          :disabled="!isInputsValid"
+          :disabled="!isInputsValid || isUtxosLoading"
         />
       </div>
     </div>
@@ -162,6 +164,7 @@ import {
   getGasCostValues,
   getTxInfo as getBTCTxInfo,
   isAddress,
+  isDustChange,
   isSparkAddress,
 } from '@/providers/bitcoin/libs/utils';
 import { HaskoinUnspentType } from '@/providers/bitcoin/types';
@@ -185,11 +188,11 @@ import BaseButton from '@action/components/base-button/index.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
 import { fromBase, isValidDecimals, toBase } from '@enkryptcom/utils';
 import BigNumber from 'bignumber.js';
-import { computed, onMounted, PropType, ref, watch, Ref } from 'vue';
+import { computed, onMounted, PropType, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { toBN } from 'web3-utils';
 import Browser from 'webextension-polyfill';
-import { calculateSizeBasedOnType } from '../../libs/tx-size';
+import { calculateSizeBasedOnType, estimateMintFee } from '../../libs/tx-size';
 import { VerifyTransactionParams } from '../../types';
 import SendAddressInput from '../components/send-address-input.vue';
 import SendSparkAddressInput from '../components/send-spark-address-input.vue';
@@ -242,18 +245,17 @@ const accountUTXOs = ref<HaskoinUnspentType[]>([]);
 const isOpenSelectNft = ref(false);
 const isOpenSelectToken = ref(false);
 
-const sendAmount = computed(() => {
-  if (amount.value && amount.value !== '') return amount.value;
-  return '0';
-});
+const sendAmount = computed(() => amount.value || '0');
 
 const isMaxSelected = ref<boolean>(false);
+const isUtxosLoading = ref<boolean>(true);
 const selectedFee = ref<GasPriceTypes>(GasPriceTypes.REGULAR);
 const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
 const addressFrom = ref<string>(
   props.accountInfo.selectedAccount?.address ?? '',
 );
 const addressTo = ref<string>('');
+const isSparkAddressTo = ref(false);
 
 const showMax = computed(() => {
   return true;
@@ -261,7 +263,7 @@ const showMax = computed(() => {
 
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
-  fetchAssets().then(setBaseCosts);
+  setBaseCosts();
 });
 
 const nativeBalanceAfterTransaction = computed(() => {
@@ -287,51 +289,105 @@ const nativeBalanceAfterTransaction = computed(() => {
   return toBN(0);
 });
 
-const setTransactionFees = (byteSize: number) => {
+const changeBelowDust = computed(
+  () =>
+    props.network.name === NetworkNames.Firo &&
+    !isSparkAddressTo.value &&
+    isDustChange(nativeBalanceAfterTransaction.value, props.network),
+);
+
+const typedMintAmount = computed(() => {
+  if (!isSparkAddressTo.value || isMaxSelected.value) return;
+  const value = new BigNumber(sendAmount.value).shiftedBy(
+    props.network.decimals,
+  );
+  return value.isInteger() ? value.toNumber() : 0;
+});
+
+const calculateTransactionFees = () => {
+  const sizeOrFee = isSparkAddressTo.value
+    ? estimateMintFee(
+        accountUTXOs.value.length,
+        typedMintAmount.value === undefined
+          ? 0
+          : UTXOBalance.value.toNumber() - typedMintAmount.value,
+        Number(toBase(props.network.dust.toString(), props.network.decimals)),
+      )
+    : Math.ceil(
+        calculateSizeBasedOnType(
+          accountUTXOs.value.length + (props.isSendToken ? 0 : 1),
+          2,
+          props.network.networkInfo.paymentType,
+        ),
+      );
   const nativeVal = selectedAsset.value.price || '0';
-  getGasCostValues(
+  return getGasCostValues(
     props.network as BitcoinNetwork,
-    byteSize,
+    sizeOrFee,
     nativeVal,
     props.network.decimals,
     props.network.currencyName,
-  ).then(val => (gasCostValues.value = val));
+  );
 };
 
-const setBaseCosts = () => {
-  updateUTXOs().then(() => {
-    if (isMaxSelected.value) setMaxValue();
-  });
+let latestRequest = 0;
+const costLoadFailed = ref(false);
+
+const setBaseCosts = async (reloadAccount = true) => {
+  const request = ++latestRequest;
+  isUtxosLoading.value = true;
+  costLoadFailed.value = false;
+  try {
+    if (reloadAccount) {
+      const address = addressFrom.value;
+      accountUTXOs.value = [];
+      accountAssets.value = [];
+      gasCostValues.value = defaultGasCostVals;
+      const [, inputs] = await Promise.all([
+        fetchAssets(address, request),
+        fetchUTXOs(address),
+      ]);
+      if (request !== latestRequest) return;
+      accountUTXOs.value = inputs;
+    }
+
+    const fees = await calculateTransactionFees();
+    if (request === latestRequest) gasCostValues.value = fees;
+  } catch {
+    if (request === latestRequest) costLoadFailed.value = true;
+  } finally {
+    if (request === latestRequest) isUtxosLoading.value = false;
+  }
 };
 
-const updateUTXOs = async () => {
+const setTransactionFees = () => {
+  // A pending sender request will quote the current destination and amount.
+  if (accountUTXOs.value.length) setBaseCosts(false);
+};
+
+watch([isSparkAddressTo, typedMintAmount], setTransactionFees);
+
+watch(gasCostValues, () => {
+  if (isMaxSelected.value) setMaxValue();
+});
+
+const fetchUTXOs = async (address: string) => {
   const api = (await props.network.api()) as BitcoinAPI;
-  return api.getUTXOs(addressFrom.value).then(utxos => {
-    accountUTXOs.value = utxos;
-    const txSize = calculateSizeBasedOnType(
-      accountUTXOs.value.length + (props.isSendToken ? 0 : 1),
-      2,
-      (props.network as BitcoinNetwork).networkInfo.paymentType,
-    );
-    setTransactionFees(Math.ceil(txSize));
-  });
+  return api.getUTXOs(address);
 };
 
-const fetchAssetsRequestId = ref(0);
-
-const fetchAssets = () => {
-  const requestId = ++fetchAssetsRequestId.value;
+const fetchAssets = (address: string, request: number) => {
   selectedAsset.value = loadingAsset;
   emit('update:isLoadingAssets', true);
   return props.network
-    .getAllTokens(addressFrom.value)
+    .getAllTokens(address)
     .then(allAssets => {
-      if (requestId !== fetchAssetsRequestId.value) return;
+      if (request !== latestRequest) return;
       accountAssets.value = allAssets as BTCToken[];
       selectedAsset.value = allAssets[0] as BTCToken;
     })
     .finally(() => {
-      if (requestId === fetchAssetsRequestId.value) {
+      if (request === latestRequest) {
         emit('update:isLoadingAssets', false);
       }
     });
@@ -347,6 +403,7 @@ const selectToken = (token: BTCToken) => {
 };
 
 const sendButtonTitle = computed(() => {
+  if (costLoadFailed.value) return 'Unable to load balance or fee';
   let title = 'Send';
   if (parseInt(sendAmount.value) > 0)
     title =
@@ -354,13 +411,23 @@ const sendButtonTitle = computed(() => {
       formatFloatingPointValue(sendAmount.value).value +
       ' ' +
       selectedAsset.value?.symbol!.toUpperCase();
+  if (isUtxosLoading.value) title = 'Loading UTXOBalance...';
   return title;
 });
 
+watch(addressTo, async newAddress => {
+  isSparkAddressTo.value = false;
+  if (!newAddress || props.network.name !== NetworkNames.Firo) return;
+  const valid = await isSparkAddress(newAddress);
+  if (addressTo.value === newAddress) isSparkAddressTo.value = valid;
+});
+
 const isInputsValid = computed<boolean>(() => {
+  if (costLoadFailed.value || changeBelowDust.value) return false;
   if (
-    !isSparkAddress(addressTo.value) &&
-    !isAddress(addressTo.value, (props.network as BitcoinNetwork).networkInfo)
+    !addressTo.value ||
+    (!isSparkAddressTo.value &&
+      !isAddress(addressTo.value, (props.network as BitcoinNetwork).networkInfo))
   )
     return false;
   if (
@@ -386,7 +453,7 @@ const isInputsValid = computed<boolean>(() => {
 
 watch([addressFrom], () => {
   if (addressFrom.value) {
-    fetchAssets().then(setBaseCosts);
+    setBaseCosts();
   }
 });
 
@@ -453,6 +520,13 @@ const toggleSelectContactTo = (open: boolean) => {
   isOpenSelectContactTo.value = open;
 };
 
+const pasteToAddress = async () => {
+  if (addressInputTo.value) {
+    await addressInputTo.value.pasteFromClipboard();
+  }
+  toggleSelectContactTo(false);
+};
+
 const selectAccountFrom = (account: string) => {
   addressFrom.value = account;
   isOpenSelectContactFrom.value = false;
@@ -470,6 +544,17 @@ const inputAmount = (inputAmount: string) => {
   const inputAmountBn = new BigNumber(inputAmount);
   isMaxSelected.value = false;
   amount.value = inputAmountBn.lt(0) ? '0' : inputAmount;
+};
+
+const onAmountPaste = ($event: ClipboardEvent) => {
+  if (props.network.name !== NetworkNames.Firo) return;
+  const pasted = $event.clipboardData?.getData('text') ?? '';
+  const target = $event.target as HTMLInputElement;
+  const newValue =
+    target.value.slice(0, target.selectionStart ?? target.value.length) +
+    pasted +
+    target.value.slice(target.selectionEnd ?? target.value.length);
+  if (!/^\d*\.?\d*$/.test(newValue)) $event.preventDefault();
 };
 
 const toggleSelectFee = () => {
@@ -492,8 +577,10 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
 };
 
 const sendSparkAction = async () => {
+  const request = latestRequest;
   const keyring = new PublicKeyRing();
   const fromAccountInfo = await keyring.getAccount(addressFrom.value);
+  if (request !== latestRequest) return;
   const toAmount = toBN(toBase(sendAmount.value, selectedAsset.value.decimals));
 
   router.push({
@@ -517,6 +604,7 @@ const sendSparkAction = async () => {
           fromAddressName: fromAccountInfo.name,
           gasFee: gasCostValues.value[selectedFee.value],
           gasPriceType: selectedFee.value,
+          isMax: isMaxSelected.value,
           toAddress: addressTo.value,
         }),
         'utf8',
@@ -528,25 +616,51 @@ const sendSparkAction = async () => {
 const recentlySentAddresses = new RecentlySentAddressesState();
 
 const sendAction = async () => {
+  // Firo's asynchronous account lookup must keep the payment and fee bound
+  // to the same review. Other Bitcoin flows retain their existing behavior.
+  const review =
+    props.network.name === NetworkNames.Firo
+      ? {
+          request: latestRequest,
+          amount: sendAmount.value,
+          toAddress: addressTo.value,
+          gasPriceType: selectedFee.value,
+          gasFee: gasCostValues.value[selectedFee.value],
+          isSendToken: props.isSendToken,
+        }
+      : undefined;
+  const isCurrent = () =>
+    !review ||
+    (review.request === latestRequest &&
+      isInputsValid.value &&
+      review.amount === sendAmount.value &&
+      review.toAddress === addressTo.value &&
+      review.gasPriceType === selectedFee.value &&
+      review.gasFee === gasCostValues.value[selectedFee.value] &&
+      review.isSendToken === props.isSendToken);
+
   await recentlySentAddresses.addRecentlySentAddress(
     props.network,
-    addressTo.value,
+    review?.toAddress ?? addressTo.value,
   );
 
   const keyring = new PublicKeyRing();
   const fromAccountInfo = await keyring.getAccount(addressFrom.value);
+  if (!isCurrent()) return;
   const currentFee = toBN(
     toBase(
-      gasCostValues.value[selectedFee.value].nativeValue,
+      (review?.gasFee ?? gasCostValues.value[selectedFee.value]).nativeValue,
       selectedAsset.value.decimals,
     ),
   );
   let txInfo = getBTCTxInfo(accountUTXOs.value);
-  let toAmount = toBN(toBase(sendAmount.value, selectedAsset.value.decimals));
+  let toAmount = toBN(
+    toBase(review?.amount ?? sendAmount.value, selectedAsset.value.decimals),
+  );
 
   if (props.isSendToken) {
     txInfo.outputs.push({
-      address: addressTo.value,
+      address: review?.toAddress ?? addressTo.value,
       value: toAmount.toNumber(),
     });
   } else {
@@ -572,6 +686,11 @@ const sendAction = async () => {
     });
   }
   const remainder = UTXOBalance.value.sub(toAmount).sub(currentFee);
+  if (
+    review &&
+    (remainder.isNeg() || isDustChange(remainder, props.network))
+  )
+    return;
   if (remainder.gtn(0)) {
     txInfo.outputs.push({
       address: props.network.displayAddress(addressFrom.value),
@@ -589,16 +708,16 @@ const sendAction = async () => {
       icon: selectedAsset.value.icon as string,
       symbol: selectedAsset.value.symbol,
       valueUSD: new BigNumber(selectedAsset.value.price || '0')
-        .times(sendAmount.value)
+        .times(review?.amount ?? sendAmount.value)
         .toString(),
       name: selectedAsset.value.name,
       price: selectedAsset.value.price || '0',
     },
     fromAddress: fromAccountInfo.address,
     fromAddressName: fromAccountInfo.name,
-    gasFee: gasCostValues.value[selectedFee.value],
-    gasPriceType: selectedFee.value,
-    toAddress: addressTo.value,
+    gasFee: review?.gasFee ?? gasCostValues.value[selectedFee.value],
+    gasPriceType: review?.gasPriceType ?? selectedFee.value,
+    toAddress: review?.toAddress ?? addressTo.value,
   };
 
   const routedRoute = router.resolve({
@@ -638,6 +757,15 @@ const sendAction = async () => {
 .form__container {
   display: flex;
   flex-direction: column;
+  position: relative;
+
+  :deep(.send-from-contacts-list__wrap) {
+    top: 64px;
+  }
+
+  :deep(.send-contacts-list__wrap) {
+    top: 156px;
+  }
 
   &-send-input {
     display: flex;
