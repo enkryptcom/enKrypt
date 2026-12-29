@@ -36,6 +36,7 @@ import sankoNode from './dmt';
 import degenNode from './degen';
 import immutableZkevmNode from './immutable-zkevm';
 import formaNode from './forma';
+import aereNode from './aere';
 import xlayerNode from './xlayer';
 import lineaNode from './linea';
 import mantaPacificNode from './manta-pacific';
@@ -129,5 +130,6 @@ export default {
   nibiru: nibiru,
   nibiruTestnet: nibiruTestnet,
   appLayerTestnet: appLayerTestnet,
+  aere: aereNode,
   // tac: tac, waiting for RPC fix
 };
