@@ -58,6 +58,7 @@ export enum NetworkNames {
   XLayer = "XLayer",
   ImmutableZkevm = "ImmutableZkevm",
   Forma = "Forma",
+  Aere = "Aere",
   Linea = "Linea",
   MantaPacific = "MantaPacific",
   Mode = "mode",
